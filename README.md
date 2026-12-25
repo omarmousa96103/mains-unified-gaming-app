@@ -80,9 +80,12 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Posts | `GET /feed`, `GET /communities/{slug}/posts`, `POST /posts`, `DELETE /posts/{id}`, likes, comments |
 | Live chat | `GET/POST /communities/{slug}/chat`, WebSocket `/communities/{slug}/chat/ws` |
 | Linked accounts | `GET /me/links`, Steam sign-in (`/links/steam/start`), sync now, show/hide, disconnect |
+| Notifications | `GET /notifications`, `POST /notifications/read`, `GET /me/unread` |
+| Direct messages | `GET/POST /conversations`, `GET/POST /conversations/{id}/messages`, `POST /conversations/{id}/read` |
+| Account | `DELETE /me` (needs password; 30-day grace, logging in cancels) |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
-Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), settings (profile, linked accounts, privacy, theme). Dark and light mode, works on phones.
+Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.
 
 ## Optional keys
 

@@ -380,9 +380,13 @@ pub async fn like(State(state): State<AppState>, user: CurrentUser, Path(id): Pa
     .rows_affected();
     if added == 1 {
         sqlx::query("UPDATE posts SET like_count = like_count + 1 WHERE id = $1").bind(id).execute(&mut *tx).await?;
-        // TODO: notification "X liked your post" (comes with notifications).
     }
     tx.commit().await?;
+    if added == 1 {
+        if let Some(owner) = post_author(&state, id).await? {
+            crate::routes::notifications::notify(&state.db, owner, "post_like", user.id, Some(id)).await?;
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -402,6 +406,11 @@ pub async fn unlike(State(state): State<AppState>, user: CurrentUser, Path(id): 
             .await?;
     }
     tx.commit().await?;
+    if removed == 1 {
+        if let Some(owner) = post_author(&state, id).await? {
+            crate::routes::notifications::retract(&state.db, "post_like", user.id, Some(id), owner).await?;
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -497,7 +506,15 @@ pub async fn add_comment(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
+    if let Some(owner) = post_author(&state, id).await? {
+        crate::routes::notifications::notify(&state.db, owner, "comment", user.id, Some(id)).await?;
+    }
     Ok(Json(CommentView { id: cid, author, parent_id: body.parent_id, body: text.to_string(), created_at: rfc3339(created_at) }))
+}
+
+async fn post_author(state: &AppState, post: Uuid) -> AppResult<Option<Uuid>> {
+    let row: Option<(Uuid,)> = sqlx::query_as("SELECT author_id FROM posts WHERE id = $1").bind(post).fetch_optional(&state.db).await?;
+    Ok(row.map(|r| r.0))
 }
 
 // ---------- Live chat ----------

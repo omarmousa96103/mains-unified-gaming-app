@@ -82,6 +82,8 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("STEAM_API_KEY not set: Steam accounts can be linked, but playtime won't sync");
     }
 
+    tokio::spawn(routes::cleanup_loop(db.clone()));
+
     let addr: SocketAddr = config.bind_addr.parse()?;
     let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default() };
 

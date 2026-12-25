@@ -72,14 +72,19 @@ function ProfileView() {
                 Edit profile
               </Link>
             ) : (
-              <button
-                className={profile.is_following ? "btn" : "btn btn-primary"}
-                onClick={toggleFollow}
-                disabled={busy}
-                aria-pressed={profile.is_following}
-              >
-                {profile.is_following ? "Following" : profile.follows_you ? "Follow back" : "Follow"}
-              </button>
+              <div className="row" style={{ gap: 8 }}>
+                <Link className="btn" href={`/messages?to=${profile.username}`}>
+                  Message
+                </Link>
+                <button
+                  className={profile.is_following ? "btn" : "btn btn-primary"}
+                  onClick={toggleFollow}
+                  disabled={busy}
+                  aria-pressed={profile.is_following}
+                >
+                  {profile.is_following ? "Following" : profile.follows_you ? "Follow back" : "Follow"}
+                </button>
+              </div>
             )}
           </div>
           <div className="stack" style={{ gap: 4 }}>

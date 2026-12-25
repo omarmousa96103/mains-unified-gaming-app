@@ -141,6 +141,18 @@ pub async fn login(
     Json(body): Json<LoginBody>,
 ) -> AppResult<(CookieJar, Json<Me>)> {
     let email = body.email.trim().to_lowercase();
+
+    // Slow down password guessing: at most 10 wrong tries per email per 15 minutes.
+    let (fails,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM login_failures WHERE email = $1 AND created_at > now() - interval '15 minutes'",
+    )
+    .bind(&email)
+    .fetch_one(&state.db)
+    .await?;
+    if fails >= 10 {
+        return Err(AppError::bad("TOO_MANY_ATTEMPTS", "Too many wrong tries. Wait 15 minutes and try again."));
+    }
+
     let row: Option<(Uuid, Option<String>)> = sqlx::query_as(
         "SELECT id, password_hash FROM users WHERE email = $1 AND banned_at IS NULL",
     )
@@ -150,11 +162,16 @@ pub async fn login(
 
     // Same message whether the email or the password is wrong, so attackers can't tell which.
     let wrong = || AppError::bad("WRONG_CREDENTIALS", "Wrong email or password");
-    let (user_id, hash) = row.ok_or_else(wrong)?;
-    let hash = hash.ok_or_else(wrong)?;
-    if !auth::verify_password(&body.password, &hash) {
+    let ok = match &row {
+        Some((_, Some(hash))) => auth::verify_password(&body.password, hash),
+        _ => false,
+    };
+    if !ok {
+        sqlx::query("INSERT INTO login_failures (email) VALUES ($1)").bind(&email).execute(&state.db).await?;
         return Err(wrong());
     }
+    let (user_id, _) = row.expect("checked above");
+    sqlx::query("DELETE FROM login_failures WHERE email = $1").bind(&email).execute(&state.db).await?;
 
     // Logging in during the 30-day deletion window cancels the deletion.
     sqlx::query("UPDATE users SET deletion_requested_at = NULL WHERE id = $1")
@@ -207,5 +224,53 @@ mod tests {
         assert_eq!(age_on(date!(2013 - 12 - 25), date!(2026 - 12 - 25)), 13);
         assert_eq!(age_on(date!(2013 - 12 - 26), date!(2026 - 12 - 25)), 12);
         assert_eq!(age_on(date!(2008 - 02 - 29), date!(2026 - 02 - 28)), 17);
+    }
+}
+
+#[derive(Deserialize)]
+pub struct DeleteBody {
+    pub password: String,
+}
+
+/// DELETE /me: asks to delete the account. Signs out everywhere and hides the profile.
+/// Everything is erased after 30 days; logging in again before then cancels it.
+pub async fn request_deletion(
+    State(state): State<AppState>,
+    user: crate::auth::CurrentUser,
+    jar: CookieJar,
+    Json(body): Json<DeleteBody>,
+) -> AppResult<CookieJar> {
+    let (hash,): (Option<String>,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
+    if !hash.map(|h| auth::verify_password(&body.password, &h)).unwrap_or(false) {
+        return Err(AppError::bad("WRONG_CREDENTIALS", "Wrong password"));
+    }
+    sqlx::query("UPDATE users SET deletion_requested_at = now() WHERE id = $1").bind(user.id).execute(&state.db).await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
+    let expired = auth::session_cookie(String::new(), state.config.cookie_secure, Duration::ZERO);
+    Ok(jar.add(expired))
+}
+
+/// Runs every hour: erases accounts 30 days after deletion was asked for, expired sessions,
+/// and old failed-login records.
+pub async fn cleanup_loop(db: sqlx::PgPool) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+    loop {
+        tick.tick().await;
+        let r = async {
+            let gone = sqlx::query("DELETE FROM users WHERE deletion_requested_at < now() - interval '30 days'")
+                .execute(&db).await?.rows_affected();
+            sqlx::query("DELETE FROM sessions WHERE expires_at < now()").execute(&db).await?;
+            sqlx::query("DELETE FROM login_failures WHERE created_at < now() - interval '1 day'").execute(&db).await?;
+            sqlx::query("DELETE FROM notifications WHERE created_at < now() - interval '90 days'").execute(&db).await?;
+            Ok::<u64, sqlx::Error>(gone)
+        }.await;
+        match r {
+            Ok(n) if n > 0 => tracing::info!("erased {n} deleted accounts"),
+            Ok(_) => {}
+            Err(e) => tracing::warn!("cleanup failed: {e}"),
+        }
     }
 }

@@ -190,3 +190,32 @@ export type Profile = {
   is_following: boolean;
   follows_you: boolean;
 };
+
+export type Notification = {
+  id: string;
+  kind: "follow" | "post_like" | "comment" | "message" | "friend_online" | "daily_rank" | "badge_won";
+  actor: Author | null;
+  post_id: string | null;
+  post_snippet: string | null;
+  read: boolean;
+  created_at: string;
+};
+
+export type Unread = { notifications: number; messages: number };
+
+export type Conversation = {
+  id: string;
+  with: Author;
+  last_message: string | null;
+  last_message_at: string;
+  unread: boolean;
+};
+
+export type DirectMessage = {
+  id: string;
+  mine: boolean;
+  sender: Author;
+  body: string;
+  shared_post_id: string | null;
+  created_at: string;
+};

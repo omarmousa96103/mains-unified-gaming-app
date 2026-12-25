@@ -8,11 +8,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
+import { UnreadProvider, useUnread } from "@/lib/unread";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const { me, loading, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
-  const pathname = usePathname();
+  const { me, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -27,9 +26,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const links = [
+  return (
+    <UnreadProvider>
+      <Shell>{children}</Shell>
+    </UnreadProvider>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const { me, logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const { unread } = useUnread();
+  const pathname = usePathname();
+  const router = useRouter();
+  if (!me) return null;
+
+  const links: { href: string; label: string; count?: number }[] = [
     { href: "/home", label: "Home" },
     { href: "/games", label: "Games" },
+    { href: "/messages", label: "Messages", count: unread.messages },
+    { href: "/notifications", label: "Notifications", count: unread.notifications },
     { href: `/u/${me.username}`, label: "Profile" },
     { href: "/onboarding", label: "Edit Top 4" },
     { href: "/settings", label: "Settings" },
@@ -45,6 +61,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {links.map((l) => (
           <Link key={l.href} href={l.href} className={pathname === l.href ? "active" : undefined}>
             {l.label}
+            {l.count ? (
+              <span className="badge" aria-label={`${l.count} unread`}>
+                {l.count > 99 ? "99+" : l.count}
+              </span>
+            ) : null}
           </Link>
         ))}
         <div className="nav-actions">

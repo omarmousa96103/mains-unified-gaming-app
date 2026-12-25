@@ -5,6 +5,8 @@ mod communities;
 mod games;
 mod ladders;
 mod links;
+mod messages;
+pub mod notifications;
 pub mod posts;
 mod profiles;
 mod top4;
@@ -18,6 +20,8 @@ use serde_json::{json, Value};
 use tower_http::cors::CorsLayer;
 
 use crate::AppState;
+
+pub use accounts::cleanup_loop;
 
 pub fn router(state: AppState) -> Router {
     // Let the website (another origin in development) call the API with cookies.
@@ -33,7 +37,7 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/register", post(accounts::register))
         .route("/auth/login", post(accounts::login))
         .route("/auth/logout", post(accounts::logout))
-        .route("/me", get(accounts::me).patch(profiles::update_me))
+        .route("/me", get(accounts::me).patch(profiles::update_me).delete(accounts::request_deletion))
         .route("/me/onboarding/complete", post(profiles::complete_onboarding))
         // Profiles and follows
         .route("/users/{username}", get(profiles::get_profile))
@@ -60,6 +64,13 @@ pub fn router(state: AppState) -> Router {
         .route("/me/links/{id}/sync", post(links::sync_now))
         .route("/links/steam/start", get(links::steam_start))
         .route("/links/steam/callback", get(links::steam_callback))
+        // Notifications and direct messages
+        .route("/notifications", get(notifications::list))
+        .route("/notifications/read", post(notifications::mark_read))
+        .route("/me/unread", get(notifications::unread))
+        .route("/conversations", get(messages::list).post(messages::start))
+        .route("/conversations/{id}/messages", get(messages::messages).post(messages::send))
+        .route("/conversations/{id}/read", post(messages::mark_read))
         // Ladders
         .route("/ladders/{slug}", get(ladders::get_ladder))
         // Games and Top 4

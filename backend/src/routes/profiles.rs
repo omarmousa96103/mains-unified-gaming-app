@@ -284,11 +284,15 @@ pub async fn follow(
     if is_blocked_by(&state, target.id, user.id).await? || is_blocked_by(&state, user.id, target.id).await? {
         return Err(AppError::bad("BLOCKED", "You can't follow this player"));
     }
-    sqlx::query("INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+    let added = sqlx::query("INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
         .bind(user.id)
         .bind(target.id)
         .execute(&state.db)
-        .await?;
+        .await?
+        .rows_affected();
+    if added == 1 {
+        crate::routes::notifications::notify(&state.db, target.id, "follow", user.id, None).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -304,6 +308,7 @@ pub async fn unfollow(
         .bind(target.id)
         .execute(&state.db)
         .await?;
+    crate::routes::notifications::retract(&state.db, "follow", user.id, None, target.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
