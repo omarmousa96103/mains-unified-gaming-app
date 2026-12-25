@@ -50,6 +50,8 @@ export type Me = {
   dm_privacy: "everyone" | "people_i_follow" | "friends";
   activity_visibility: "everyone" | "followers" | "friends" | "nobody";
   theme: "system" | "dark" | "light" | "custom";
+  skin: "default" | "cobalt" | "jade";
+  is_premium: boolean;
   is_admin: boolean;
   is_minor: boolean;
   email_verified: boolean;
@@ -182,6 +184,7 @@ export type Profile = {
   gender: string | null;
   member_since: string;
   roles: { admin: boolean; moderator_of: string[]; premium: boolean; verified: boolean };
+  skin: "default" | "cobalt" | "jade";
   top4: { position: number; title: string; slug: string; cover_url: string | null }[];
   linked: { platform: string; gamertag: string | null }[];
   followers_count: number;

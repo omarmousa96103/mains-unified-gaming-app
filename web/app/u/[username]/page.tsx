@@ -55,7 +55,8 @@ function ProfileView() {
   const friends = profile.is_following && profile.follows_you;
 
   return (
-    <div className="stack" style={{ gap: 24, maxWidth: 1000 }}>
+    // data-skin: visitors see the owner's skin on their profile.
+    <div className="stack" style={{ gap: 24, maxWidth: 1000 }} data-skin={profile.skin}>
       <section className="card" style={{ padding: 0, overflow: "hidden" }}>
         <div style={{ height: 140, background: "var(--accent)", opacity: 0.85 }} />
         <div className="stack" style={{ padding: "0 24px 24px", gap: 14 }}>
@@ -93,7 +94,7 @@ function ProfileView() {
           </div>
           <div className="row" style={{ gap: 8 }}>
             {profile.roles.admin && <span className="chip">Admin</span>}
-            {profile.roles.premium && <span className="chip">Premium</span>}
+            {profile.roles.premium && <span className="chip chip-accent">Premium</span>}
             {profile.roles.verified && <span className="chip">Verified</span>}
             {profile.roles.moderator_of.map((g) => (
               <span key={g} className="chip">

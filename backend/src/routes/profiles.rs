@@ -33,6 +33,8 @@ pub struct Profile {
     #[serde(with = "time::serde::rfc3339")]
     pub member_since: OffsetDateTime,
     pub roles: Roles,
+    /// The owner's Premium skin, shown to everyone who opens the profile.
+    pub skin: String,
     pub top4: Vec<ProfileGame>,
     /// Linked platforms. `gamertag` is only filled in if the player chose to show it.
     pub linked: Vec<LinkedPlatform>,
@@ -79,6 +81,8 @@ struct ProfileRow {
     gender: Option<String>,
     show_gender: bool,
     is_admin: bool,
+    is_premium: bool,
+    skin: String,
     created_at: OffsetDateTime,
 }
 
@@ -152,10 +156,11 @@ pub async fn get_profile(
         pronouns: row.pronouns,
         gender: if row.show_gender { row.gender } else { None },
         member_since: row.created_at,
+        skin: row.skin,
         roles: Roles {
             admin: row.is_admin,
             moderator_of: moderator_of.into_iter().map(|(t,)| t).collect(),
-            premium: false,
+            premium: row.is_premium,
             verified: !linked.is_empty(),
         },
         top4,
@@ -168,6 +173,8 @@ pub async fn get_profile(
     }))
 }
 
+pub const SKINS: [&str; 3] = ["default", "cobalt", "jade"];
+
 #[derive(Deserialize)]
 pub struct UpdateMe {
     pub display_name: Option<String>,
@@ -179,6 +186,7 @@ pub struct UpdateMe {
     pub dm_privacy: Option<String>,
     pub activity_visibility: Option<String>,
     pub theme: Option<String>,
+    pub skin: Option<String>,
 }
 
 /// PATCH /me: change only the fields that were sent.
@@ -233,6 +241,18 @@ pub async fn update_me(
         }
     }
 
+    if let Some(skin) = &body.skin {
+        if !SKINS.contains(&skin.as_str()) {
+            return Err(AppError::bad("INVALID_SKIN", "Unknown skin"));
+        }
+        if skin != "default" {
+            let (premium,): (bool,) = sqlx::query_as("SELECT is_premium($1)").bind(user.id).fetch_one(&state.db).await?;
+            if !premium {
+                return Err(AppError::bad("PREMIUM_REQUIRED", "The PlayStation and Xbox skins come with Premium"));
+            }
+        }
+    }
+
     // COALESCE keeps the current value when a field wasn't sent.
     // NULLIF turns an empty string into NULL, so "" clears pronouns or gender.
     sqlx::query(
@@ -244,7 +264,8 @@ pub async fn update_me(
             show_gender         = COALESCE($6, show_gender),
             dm_privacy          = COALESCE($7, dm_privacy),
             activity_visibility = COALESCE($8, activity_visibility),
-            theme               = COALESCE($9, theme)
+            theme               = COALESCE($9, theme),
+            skin                = COALESCE($10, skin)
          WHERE id = $1",
     )
     .bind(user.id)
@@ -256,6 +277,7 @@ pub async fn update_me(
     .bind(body.dm_privacy)
     .bind(body.activity_visibility)
     .bind(body.theme)
+    .bind(body.skin)
     .execute(&state.db)
     .await?;
 
@@ -393,7 +415,9 @@ async fn follow_list(
 
 async fn find_user(state: &AppState, username: &str) -> AppResult<ProfileRow> {
     sqlx::query_as::<_, ProfileRow>(
-        "SELECT id, username, display_name, avatar_url, bio, pronouns, gender, show_gender, is_admin, created_at
+        "SELECT id, username, display_name, avatar_url, bio, pronouns, gender, show_gender, is_admin,
+                is_premium(id) AS is_premium,
+                CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin, created_at
          FROM users
          WHERE username = lower($1) AND banned_at IS NULL AND deletion_requested_at IS NULL",
     )

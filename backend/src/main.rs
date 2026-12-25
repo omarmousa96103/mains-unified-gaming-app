@@ -59,6 +59,25 @@ async fn main() -> anyhow::Result<()> {
         return igdb::sync(&db, id, secret, pages).await;
     }
 
+    // `cargo run -- grant-premium <username> [days]`: gift Premium (for beta testers; no payments yet).
+    // Use 0 days to take it away.
+    if std::env::args().nth(1).as_deref() == Some("grant-premium") {
+        let username = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("Usage: grant-premium <username> [days]"))?;
+        let days: i32 = std::env::args().nth(3).and_then(|d| d.parse().ok()).unwrap_or(30);
+        let done = sqlx::query(
+            "UPDATE users SET premium_until = CASE WHEN $2 = 0 THEN NULL ELSE now() + make_interval(days => $2) END
+             WHERE username = lower($1)",
+        )
+        .bind(username.trim_start_matches('@'))
+        .bind(days)
+        .execute(&db)
+        .await?
+        .rows_affected();
+        anyhow::ensure!(done == 1, "No player called {username}");
+        println!("{username}: {}", if days == 0 { "Premium removed".to_string() } else { format!("Premium for {days} days") });
+        return Ok(());
+    }
+
     // With IGDB keys set, keep the catalog fresh in the background: once at start, then daily.
     if let (Some(id), Some(secret)) = (config.igdb_client_id.clone(), config.igdb_client_secret.clone()) {
         let db = db.clone();

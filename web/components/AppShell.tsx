@@ -35,8 +35,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { me, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, setSkin } = useTheme();
   const { unread } = useUnread();
+  // The account decides the skin (so it follows you between devices, and resets if Premium ends).
+  useEffect(() => {
+    if (me) setSkin(me.skin);
+  }, [me, setSkin]);
   const pathname = usePathname();
   const router = useRouter();
   if (!me) return null;
@@ -76,6 +80,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             className="btn"
             onClick={async () => {
               await logout();
+              setSkin("default");
               router.replace("/login");
             }}
           >

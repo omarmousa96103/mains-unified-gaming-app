@@ -8,6 +8,7 @@ import LinkedAccounts from "@/components/LinkedAccounts";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
+import SkinPicker from "@/components/SkinPicker";
 
 export default function SettingsPage() {
   return (
@@ -170,9 +171,7 @@ function Settings() {
               </button>
             ))}
           </div>
-          <p className="muted small" style={{ margin: 0 }}>
-            Custom themes come with Premium.
-          </p>
+          <SkinPicker />
         </div>
 
         <div className="row">

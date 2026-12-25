@@ -178,3 +178,57 @@ textarea.input { padding: 12px 14px; min-height: 96px; resize: vertical; }
 .notif.unread { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .btn-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .btn-danger:disabled { opacity: 0.5; }
+
+/* ---- Skins ----
+   default = Mains violet (everyone). cobalt = PlayStation-style blue, jade = Xbox-style green (Premium).
+   data-skin sits on <html> for your own look, and on a profile's wrapper so visitors see the owner's skin.
+   Colours only: no console logos or names, which belong to Sony and Microsoft. */
+[data-theme="dark"] [data-skin="default"] {
+  --bg: #0b0d12; --surface: #141821; --surface-2: #1c2230; --border: #262d3d; --border-strong: #3a4357;
+  --text: #f2f4f8; --text-2: #c3c9d6; --muted: #9aa3b5;
+  --accent: #8b7bff; --accent-ink: #0b0d12; --link: #b4a9ff; --selected: #1f1a3d;
+}
+[data-theme="light"] [data-skin="default"] {
+  --bg: #ffffff; --surface: #f7f5ff; --surface-2: #efebfc; --border: #e6e1f5; --border-strong: #d9d2f2;
+  --text: #15121f; --text-2: #4a4560; --muted: #6b6580;
+  --accent: #6d4aff; --accent-ink: #ffffff; --link: #5b37f0; --selected: #efebfc;
+}
+[data-theme="dark"][data-skin="cobalt"],
+[data-theme="dark"] [data-skin="cobalt"] {
+  --bg: #060a14; --surface: #0c1324; --surface-2: #131d36; --border: #1d2a4c; --border-strong: #2c3d66;
+  --text: #eef3ff; --text-2: #bfcbe6; --muted: #93a1c2;
+  --accent: #3d8bff; --accent-ink: #ffffff; --link: #7fb0ff; --selected: #0f2352;
+}
+[data-theme="light"][data-skin="cobalt"],
+[data-theme="light"] [data-skin="cobalt"] {
+  --bg: #ffffff; --surface: #f3f7ff; --surface-2: #e5eefe; --border: #d5e2fa; --border-strong: #bfd2f5;
+  --text: #0a1530; --text-2: #3a4a6e; --muted: #5c6b8c;
+  --accent: #0062d1; --accent-ink: #ffffff; --link: #0055b8; --selected: #e5eefe;
+}
+[data-theme="dark"][data-skin="jade"],
+[data-theme="dark"] [data-skin="jade"] {
+  --bg: #080b08; --surface: #111611; --surface-2: #192119; --border: #233023; --border-strong: #344634;
+  --text: #eff6ef; --text-2: #c2d2c2; --muted: #97a897;
+  --accent: #3cc13c; --accent-ink: #061006; --link: #86e086; --selected: #122d16;
+}
+[data-theme="light"][data-skin="jade"],
+[data-theme="light"] [data-skin="jade"] {
+  --bg: #ffffff; --surface: #f4faf3; --surface-2: #e6f2e5; --border: #d2e6d1; --border-strong: #b9d7b8;
+  --text: #0d1a0d; --text-2: #3c523c; --muted: #5d725d;
+  --accent: #107c10; --accent-ink: #ffffff; --link: #0b6b0b; --selected: #e6f2e5;
+}
+[data-skin] { color: var(--text); }
+
+/* Skin picker in settings */
+.skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.skin-option {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px;
+  border: 2px solid var(--border); background: var(--surface-2); cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.skin-option[aria-checked="true"] { border-color: var(--accent); }
+.skin-option:disabled { cursor: not-allowed; opacity: 0.6; }
+.skin-preview { display: grid; grid-template-columns: 1fr 1fr; border-radius: 10px; overflow: hidden; height: 58px; }
+.skin-preview span { display: flex; align-items: flex-end; padding: 6px; gap: 4px; }
+.skin-preview i { display: block; height: 8px; border-radius: 4px; }
+@media (max-width: 520px) { .skins { grid-template-columns: 1fr; } }
+.chip-accent { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

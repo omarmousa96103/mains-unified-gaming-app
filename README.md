@@ -96,6 +96,17 @@ Add these to `backend/.env` to switch features on (see the Notion to-do list for
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | The full game catalog: descriptions, release dates, platforms, ratings, cover art. Imports in the background on start and daily; or run `cargo run -- sync-games` once. |
 | `STEAM_API_KEY` | Steam playtime and achievements sync (linking works without it). |
 
+## Premium for testers
+
+There are no payments in the free beta. To give a tester Premium (Cobalt and Jade skins):
+
+```bash
+cd backend
+cargo run -- grant-premium <username> 30   # 30 days; use 0 to take it away
+```
+
+Moderators and admins have Premium automatically.
+
 Without keys the app still runs with the sample games from `seeds/dev_games.sql`.
 
 ## A map of the Rust code (for React developers)

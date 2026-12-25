@@ -47,6 +47,9 @@ pub struct Me {
     pub dm_privacy: String,
     pub activity_visibility: String,
     pub theme: String,
+    /// The skin in use: 'default', 'cobalt' or 'jade'. Falls back to 'default' when Premium ends.
+    pub skin: String,
+    pub is_premium: bool,
     pub is_admin: bool,
     pub is_minor: bool,
     pub email_verified: bool,
@@ -200,7 +203,9 @@ pub async fn me(State(state): State<AppState>, user: CurrentUser) -> AppResult<J
 async fn load_me(state: &AppState, user_id: Uuid) -> AppResult<Me> {
     let me = sqlx::query_as::<_, Me>(
         "SELECT id, username, display_name, email, avatar_url, bio, pronouns,
-                dm_privacy, activity_visibility, theme, is_admin,
+                dm_privacy, activity_visibility, theme,
+                CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin,
+                is_premium(id) AS is_premium, is_admin,
                 (birth_date > (current_date - interval '18 years')) AS is_minor,
                 (email_verified_at IS NOT NULL) AS email_verified,
                 (onboarding_completed_at IS NOT NULL) AS onboarding_completed,
