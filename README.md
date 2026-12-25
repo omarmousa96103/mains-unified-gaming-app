@@ -3,7 +3,7 @@
 A social network for gamers: pick your Top 4 ("your mains"), join game communities, link PlayStation / Xbox / Steam, and climb monthly ladders.
 
 - **backend/**: the API, written in Rust (Axum + Postgres)
-- **web/**: the website, React + Next.js (coming next)
+- **web/**: the website, React + Next.js
 
 Plans and decisions live in the Claude project "Mains" (app description, data model, API design).
 
@@ -34,9 +34,23 @@ cargo run
 psql postgres://mains:mains@localhost:5432/mains -f seeds/dev_games.sql
 ```
 
-Check it works: open http://127.0.0.1:8080/api/v1/health → `{"status":"ok"}`
+Check it works: open http://localhost:8080/api/v1/health → `{"status":"ok"}`
 
 Run the tests: `cargo test`
+
+### Run the website
+
+With the API running, in a third terminal:
+
+```bash
+cd web
+cp .env.example .env.local
+npm install
+npm run dev
+# → open http://localhost:3000
+```
+
+Use `localhost` (not `127.0.0.1`) in the browser, so the login cookie works between the website and the API.
 
 ## Try the API
 
@@ -60,6 +74,11 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Accounts | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me` |
 | Games | `GET /games/search?q=`, `GET /games/{slug}` |
 | Top 4 | `GET /me/top4`, `PUT /me/top4` (joins communities automatically) |
+| Profiles | `GET /users/{username}`, `PATCH /me`, `POST /me/onboarding/complete` |
+| Follows | `POST/DELETE /users/{username}/follow`, `GET /users/{username}/followers`, `/following` |
+| Communities | `GET /me/communities`, `POST/DELETE /communities/{slug}/membership` |
+
+Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home, public profile (`/u/{username}`), settings (profile, privacy, theme). Dark and light mode.
 
 ## A map of the Rust code (for React developers)
 

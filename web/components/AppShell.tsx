@@ -1,0 +1,67 @@
+"use client";
+
+// The signed-in layout: side menu on the left, page on the right.
+// Sends visitors who aren't signed in to /login.
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  const { me, loading, logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && !me) router.replace("/login");
+  }, [loading, me, router]);
+
+  if (loading || !me) {
+    return (
+      <div className="center-page muted" aria-live="polite">
+        Loading…
+      </div>
+    );
+  }
+
+  const links = [
+    { href: "/home", label: "Home" },
+    { href: `/u/${me.username}`, label: "Profile" },
+    { href: "/onboarding", label: "Edit Top 4" },
+    { href: "/settings", label: "Settings" },
+  ];
+  const nextTheme = theme === "light" ? "dark" : "light";
+
+  return (
+    <div className="shell">
+      <nav className="nav" aria-label="Main">
+        <Link href="/home" className="brand">
+          mains<span>.</span>
+        </Link>
+        {links.map((l) => (
+          <Link key={l.href} href={l.href} className={pathname === l.href ? "active" : undefined}>
+            {l.label}
+          </Link>
+        ))}
+        <div className="nav-actions">
+          <button className="btn" onClick={() => setTheme(nextTheme)}>
+            {nextTheme === "light" ? "Light mode" : "Dark mode"}
+          </button>
+          <button
+            className="btn"
+            onClick={async () => {
+              await logout();
+              router.replace("/login");
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      </nav>
+      <main className="main">{children}</main>
+    </div>
+  );
+}
