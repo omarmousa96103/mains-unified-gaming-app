@@ -54,6 +54,7 @@ export type Me = {
   is_premium: boolean;
   moderates: boolean;
   notify_daily_rank: boolean;
+  notify_friend_online: boolean;
   is_admin: boolean;
   is_minor: boolean;
   email_verified: boolean;
@@ -215,13 +216,15 @@ export type Profile = {
   is_self: boolean;
   is_following: boolean;
   follows_you: boolean;
+  blocked_by_me: boolean;
+  online: { platform: string; game_name: string | null } | null;
 };
 
 export type Notification = {
   id: string;
   kind:
     | "follow" | "post_like" | "comment" | "message" | "friend_online" | "daily_rank" | "badge_won"
-    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban" | "review_like";
+    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban" | "review_like" | "mod_removed";
   actor: Author | null;
   post_id: string | null;
   post_snippet: string | null;
@@ -245,7 +248,7 @@ export type DirectMessage = {
   mine: boolean;
   sender: Author;
   body: string;
-  shared_post_id: string | null;
+  shared: { gone: true } | { gone?: undefined; id: string; author: string; body: string; community: string | null; media: string | null } | null;
   created_at: string;
 };
 
@@ -311,11 +314,17 @@ export function duration(minutes: number) {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+// Where someone is online. Ladders call Steam "PC", but here the service itself is meant.
+export const onlineOn = (p: string) => (p === "steam" ? "Steam" : platformName(p));
+
+export const isVideo = (url: string) => url.endsWith(".mp4");
+
 export type Uploaded = { id: string; url: string; width: number; height: number };
 
 /** Uploads a picture. purpose: avatar | banner | post | poster */
-export async function uploadPicture(file: File, purpose: "avatar" | "banner" | "post" | "poster"): Promise<Uploaded> {
-  if (file.size > 10 * 1024 * 1024) throw new ApiError(400, "TOO_BIG", "Pictures can be up to 10 MB");
+export async function uploadPicture(file: File, purpose: "avatar" | "banner" | "post" | "poster" | "clip"): Promise<Uploaded> {
+  const clip = purpose === "clip";
+  if (file.size > (clip ? 60 : 10) * 1024 * 1024) throw new ApiError(400, "TOO_BIG", clip ? "Clips can be up to 60 MB" : "Pictures can be up to 10 MB");
   const form = new FormData();
   form.append("purpose", purpose);
   form.append("file", file);

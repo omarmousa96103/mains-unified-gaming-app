@@ -226,7 +226,7 @@ impl Counts {
 }
 
 /// Gets a working access token for a linked account, refreshing (and re-encrypting) when needed.
-async fn access_for(db: &PgPool, key: &[u8; 32], account: Uuid) -> anyhow::Result<String> {
+pub async fn access_for(db: &PgPool, key: &[u8; 32], account: Uuid) -> anyhow::Result<String> {
     let (access, refresh_tok, expires): (Option<Vec<u8>>, Option<Vec<u8>>, Option<OffsetDateTime>) =
         sqlx::query_as("SELECT access_token, refresh_token, token_expires_at FROM platform_accounts WHERE id = $1")
             .bind(account)
@@ -266,7 +266,7 @@ pub async fn service_access(npsso: &str) -> anyhow::Result<String> {
 /// Syncs one PlayStation account: playtime from the game list, trophies from trophy titles.
 pub async fn sync_account(db: &PgPool, key: Option<&[u8; 32]>, service_npsso: Option<&str>, account: Uuid) -> anyhow::Result<usize> {
     let (user_id, account_id, method, last): (Uuid, String, String, Option<OffsetDateTime>) =
-        sqlx::query_as("SELECT user_id, external_id, link_method, last_synced_at FROM platform_accounts WHERE id = $1 AND platform = 'psn'")
+        sqlx::query_as("SELECT user_id, external_id, link_method, last_success_at FROM platform_accounts WHERE id = $1 AND platform = 'psn'")
             .bind(account)
             .fetch_one(db)
             .await?;
@@ -319,7 +319,7 @@ pub async fn sync_account(db: &PgPool, key: Option<&[u8; 32]>, service_npsso: Op
             }
         }
     }
-    sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_sync_error = NULL WHERE id = $1").bind(account).execute(db).await?;
+    sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_success_at = now(), last_sync_error = NULL WHERE id = $1").bind(account).execute(db).await?;
     Ok(changed)
 }
 

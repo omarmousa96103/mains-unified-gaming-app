@@ -3,10 +3,11 @@
 // One post: author, community, text, like button, comments (opened on demand), delete.
 
 import Link from "next/link";
-import { useState } from "react";
-import { api, ApiError, timeAgo, type Comment, type Post } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, ApiError, isVideo, timeAgo, type Comment, type Post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { CommentIcon, HeartIcon } from "@/components/Icons";
+import ShareDialog from "@/components/ShareDialog";
+import { CommentIcon, HeartIcon, SendIcon } from "@/components/Icons";
 import MoreMenu from "@/components/MoreMenu";
 import ReportButton from "@/components/ReportButton";
 
@@ -33,11 +34,14 @@ export default function PostCard({
   post,
   onDeleted,
   hideCommunity,
+  startOpen,
 }: {
   post: Post;
   onDeleted?: (id: string) => void;
   /** On a community's own page there's no need to repeat its name. */
   hideCommunity?: boolean;
+  /** Show the comments right away (the post's own page). */
+  startOpen?: boolean;
 }) {
   const { me } = useAuth();
   const [p, setP] = useState(post);
@@ -45,6 +49,11 @@ export default function PostCard({
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  useEffect(() => {
+    if (startOpen) toggleComments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function toggleLike() {
     if (!me) return;
@@ -130,12 +139,16 @@ export default function PostCard({
         {p.body.trim() && <p className="text">{p.body}</p>}
         {p.media.length > 0 && (
           <div className={`post-media n${p.media.length}`}>
-            {p.media.map((src) => (
-              <a key={src} href={src} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt="" loading="lazy" />
-              </a>
-            ))}
+            {p.media.map((src) =>
+              isVideo(src) ? (
+                <video key={src} src={src} controls playsInline preload="metadata" />
+              ) : (
+                <a key={src} href={src} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={src} alt="" loading="lazy" />
+                </a>
+              ),
+            )}
           </div>
         )}
         <div className="actions">
@@ -145,6 +158,12 @@ export default function PostCard({
           <button className="act" onClick={toggleComments} aria-expanded={open} aria-label={`Comments, ${p.comment_count}`}>
             <CommentIcon /> {p.comment_count || ""}
           </button>
+          {me && (
+            <button className="act" onClick={() => setSharing(true)} aria-label="Send to a friend">
+              <SendIcon />
+            </button>
+          )}
+          <ShareDialog postId={p.id} open={sharing} onClose={() => setSharing(false)} />
         </div>
         {open && (
           <div className="stack" style={{ gap: 8, paddingTop: 4 }}>

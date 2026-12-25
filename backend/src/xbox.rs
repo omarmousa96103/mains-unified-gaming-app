@@ -58,7 +58,7 @@ fn urlencode(s: &str) -> String {
 
 pub async fn sync_account(db: &PgPool, key: &str, account: Uuid) -> anyhow::Result<usize> {
     let (user_id, xuid, last): (Uuid, String, Option<OffsetDateTime>) =
-        sqlx::query_as("SELECT user_id, external_id, last_synced_at FROM platform_accounts WHERE id = $1 AND platform = 'xbox'")
+        sqlx::query_as("SELECT user_id, external_id, last_success_at FROM platform_accounts WHERE id = $1 AND platform = 'xbox'")
             .bind(account)
             .fetch_one(db)
             .await?;
@@ -99,7 +99,7 @@ pub async fn sync_account(db: &PgPool, key: &str, account: Uuid) -> anyhow::Resu
             changed += 1;
         }
     }
-    sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_sync_error = NULL WHERE id = $1").bind(account).execute(db).await?;
+    sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_success_at = now(), last_sync_error = NULL WHERE id = $1").bind(account).execute(db).await?;
     Ok(changed)
 }
 

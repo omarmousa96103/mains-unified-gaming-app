@@ -12,11 +12,12 @@ import CompetitiveCards from "@/components/CompetitiveCards";
 import { useAuth } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
+import FollowDialog from "@/components/FollowDialog";
 import MoreMenu from "@/components/MoreMenu";
 import PostCard, { Avatar } from "@/components/PostCard";
 import { ReplayIcon, ReviewIcon } from "@/components/Icons";
 import { Stars } from "@/components/Stars";
-import { api, ApiError, platformName, uploadPicture, type Diary, type Page, type Post, type Profile } from "@/lib/api";
+import { api, ApiError, onlineOn, platformName, uploadPicture, type Diary, type Page, type Post, type Profile } from "@/lib/api";
 
 type Tab = "Profile" | "Diary" | "Posts";
 
@@ -36,6 +37,7 @@ function ProfileView() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [editPosters, setEditPosters] = useState(false);
   const [diary, setDiary] = useState<Diary | null>(null);
+  const [list, setList] = useState<"followers" | "following" | null>(null);
   const [tab, setTab] = useState<Tab>("Profile");
   const { me } = useAuth();
   const reload = () => api<Profile>(`/users/${username}`).then(setProfile);
@@ -62,6 +64,15 @@ function ProfileView() {
       followers_count: profile.followers_count + (following ? -1 : 1),
     });
     setBusy(false);
+  }
+
+  async function setBlocked(on: boolean) {
+    if (!profile) return;
+    if (on && !confirm(`Block ${profile.display_name}? You won't see each other's posts or be able to message. They aren't told.`)) return;
+    await api(`/users/${profile.username}/block`, { method: on ? "POST" : "DELETE" });
+    await reload();
+    api<Page<Post>>(`/users/${username}/posts`).then((p) => setPosts(p.items));
+    api<Diary>(`/users/${username}/logs`).then(setDiary);
   }
 
   if (notFound) return <p className="muted">That player doesn&apos;t exist.</p>;
@@ -92,6 +103,11 @@ function ProfileView() {
               {profile.gender && `, ${profile.gender}`}
             </span>
           </div>
+          {profile.online && (
+            <span className="small online">
+              {profile.online.game_name ? `Playing ${profile.online.game_name}` : "Online"} on {onlineOn(profile.online.platform)}
+            </span>
+          )}
           {profile.bio && <p style={{ maxWidth: 420 }}>{profile.bio}</p>}
           {roles.length > 0 && (
             <div className="row" style={{ gap: 5, justifyContent: "center" }}>
@@ -103,19 +119,28 @@ function ProfileView() {
             </div>
           )}
           <div className="counts small">
-            <span>
-              <strong>{profile.followers_count}</strong> <span className="muted">followers</span>
-            </span>
-            <span>
+            <button onClick={() => setList("followers")}>
+              <strong>{profile.followers_count}</strong> <span className="muted">{profile.followers_count === 1 ? "follower" : "followers"}</span>
+            </button>
+            <button onClick={() => setList("following")}>
               <strong>{profile.following_count}</strong> <span className="muted">following</span>
-            </span>
+            </button>
             {diary && (
               <span>
                 <strong>{diary.total}</strong> <span className="muted">finished</span>
               </span>
             )}
           </div>
-          {!profile.is_self && (
+          <FollowDialog username={profile.username} which={list} onClose={() => setList(null)} />
+          {profile.blocked_by_me && (
+            <div className="stack" style={{ gap: 8, alignItems: "center" }}>
+              <span className="muted small">You blocked {profile.display_name}. Neither of you sees the other&apos;s posts.</span>
+              <button className="btn" onClick={() => setBlocked(false)}>
+                Unblock
+              </button>
+            </div>
+          )}
+          {!profile.is_self && !profile.blocked_by_me && (
             <div className="row" style={{ gap: 8 }}>
               <button
                 className={profile.is_following ? "btn" : "btn btn-primary"}
@@ -130,6 +155,9 @@ function ProfileView() {
               </Link>
               {me && (
                 <MoreMenu>
+                  <button className="link-btn" onClick={() => setBlocked(true)}>
+                    Block
+                  </button>
                   <ReportButton targetType="user" username={profile.username} label="Report player" />
                 </MoreMenu>
               )}

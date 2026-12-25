@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Avatar } from "@/components/PostCard";
-import { api, platformName, seasonName, timeAgo, type Notification } from "@/lib/api";
+import { api, onlineOn, platformName, seasonName, timeAgo, type Notification } from "@/lib/api";
 import { useUnread } from "@/lib/unread";
 
 const PLACE_COLOR = ["", "var(--gold)", "var(--silver)", "var(--bronze)"];
@@ -28,6 +28,8 @@ function selfText(n: Notification) {
   return null;
 }
 
+const note = (n: Notification) => (n.data.note ? ` They wrote: “${n.data.note}”` : "");
+
 function text(n: Notification) {
   switch (n.kind) {
     case "follow":
@@ -37,21 +39,23 @@ function text(n: Notification) {
     case "comment":
       return "commented on your post";
     case "friend_online":
-      return "is online";
+      return `is ${n.data.game ? `playing ${n.data.game}` : "online"} on ${onlineOn(String(n.data.platform))}`;
     case "badge_won":
       return "You won a badge";
     case "daily_rank":
       return "Your ladder update";
     case "mod_approved":
-      return "approved your moderator application. Welcome to the team! Premium is now free for you.";
+      return `made you a moderator of ${n.data.game_title ?? "a community"}. Premium is free while you moderate.${note(n)}`;
     case "mod_rejected":
-      return "reviewed your moderator application. It wasn't accepted this time.";
+      return `didn't accept your application to moderate ${n.data.game_title ?? "a community"} this time.${note(n)}`;
+    case "mod_removed":
+      return `removed you as a moderator of ${n.data.game_title}.`;
     case "content_removed":
-      return "removed something you posted for breaking the rules.";
+      return "Something you posted was removed for breaking the rules.";
     case "review_like":
       return `liked your review of ${n.data.game_title}`;
     case "community_ban":
-      return "banned you from a community for breaking the rules.";
+      return "You were banned from a community for breaking the rules.";
     default:
       return "";
   }
@@ -97,7 +101,7 @@ function List() {
                         <strong>{n.actor.display_name}</strong>
                       </Link>
                     )}{" "}
-                    {text(n)}
+                    {n.post_id ? <Link href={`/p/${n.post_id}`}>{text(n)}</Link> : text(n)}
                     {n.post_snippet && <span className="muted">: {n.post_snippet}</span>}
                   </>
                 )}{" "}

@@ -59,8 +59,20 @@ pub fn is_suspicious(added_minutes: i32, since_last_sync_minutes: Option<i64>) -
     }
 }
 
+/// How many trophies to count for this month. `known`: (earned, total) from the last sync.
+/// When we never saw this game's trophies before, they only count if all of its playtime fits in
+/// the time since the account was linked; otherwise they're old trophies we just learned about.
+fn trophies_gained(known: Option<(i32, i32)>, now: Option<(i32, i32)>, elapsed: Option<i64>, minutes: i32, linked_minutes: i64) -> i32 {
+    let (Some((earned, _)), Some(_)) = (now, elapsed) else { return 0 };
+    match known {
+        Some((before, total)) if total > 0 => (earned - before).max(0),
+        _ if minutes > 0 && minutes as i64 <= linked_minutes + 15 => earned.max(0),
+        _ => 0,
+    }
+}
+
 pub async fn record(db: &PgPool, account_id: Uuid, user_id: Uuid, platform: &str, elapsed: Option<i64>, s: &Stat) -> Result<bool, sqlx::Error> {
-    let previous: Option<(i32,)> = sqlx::query_as("SELECT minutes_played FROM platform_game_stats WHERE user_id = $1 AND game_id = $2 AND platform = $3")
+    let previous: Option<(i32, i32, i32)> = sqlx::query_as("SELECT minutes_played, trophies_earned, trophies_total FROM platform_game_stats WHERE user_id = $1 AND game_id = $2 AND platform = $3")
         .bind(user_id)
         .bind(s.game_id)
         .bind(platform)
@@ -71,6 +83,10 @@ pub async fn record(db: &PgPool, account_id: Uuid, user_id: Uuid, platform: &str
         return Ok(false);
     }
     let mut tx = db.begin().await?;
+    let (linked_minutes,): (i64,) = sqlx::query_as("SELECT (EXTRACT(EPOCH FROM now() - created_at) / 60)::bigint FROM platform_accounts WHERE id = $1")
+        .bind(account_id)
+        .fetch_one(&mut *tx)
+        .await?;
     sqlx::query(
         "INSERT INTO platform_game_stats (user_id, game_id, platform, minutes_played, trophies_earned, trophies_total, last_played_at, updated_at)
          VALUES ($1, $2, $3, COALESCE($4, 0), COALESCE($5, 0), COALESCE($6, 0), $7, now())
@@ -97,7 +113,20 @@ pub async fn record(db: &PgPool, account_id: Uuid, user_id: Uuid, platform: &str
         .bind(s.trophies.map(|t| t.0).unwrap_or(0))
         .execute(&mut *tx)
         .await?;
-    if added > 0 && previous.is_some() {
+    // Trophies earned since the last sync, for the monthly trophy ladder.
+    let gained = trophies_gained(previous.map(|p| (p.1, p.2)), s.trophies, elapsed, s.minutes.or(previous.map(|p| p.0)).unwrap_or(0), linked_minutes);
+    if gained > 0 {
+        sqlx::query("INSERT INTO trophy_gains (user_id, game_id, platform, trophies) VALUES ($1, $2, $3, $4)")
+            .bind(user_id)
+            .bind(s.game_id)
+            .bind(platform)
+            .bind(gained)
+            .execute(&mut *tx)
+            .await?;
+    }
+    // The first sync brings lifetime totals; only later syncs create sessions. A game that shows up
+    // for the first time later was started since then (and the suspicious check covers the rest).
+    if added > 0 && elapsed.is_some() {
         sqlx::query(
             "INSERT INTO play_sessions (user_id, game_id, platform, minutes, ended_at, suspicious) VALUES ($1, $2, $3, $4, COALESCE($5, now()), $6)",
         )
@@ -116,7 +145,17 @@ pub async fn record(db: &PgPool, account_id: Uuid, user_id: Uuid, platform: &str
 
 #[cfg(test)]
 mod tests {
-    use super::normalize;
+    use super::{is_suspicious, normalize, trophies_gained};
+
+    #[test]
+    fn counts_only_new_trophies() {
+        assert_eq!(trophies_gained(Some((10, 40)), Some((13, 40)), Some(60), 900, 5000), 3);
+        assert_eq!(trophies_gained(None, Some((30, 40)), None, 9000, 0), 0, "first sync is history");
+        assert_eq!(trophies_gained(None, Some((2, 40)), Some(60), 50, 5000), 2, "game started after linking");
+        assert_eq!(trophies_gained(Some((0, 0)), Some((30, 40)), Some(60), 9000, 5000), 0, "old game seen late");
+        assert!(is_suspicious(300, Some(60)));
+        assert!(!is_suspicious(70, Some(60)));
+    }
 
     #[test]
     fn normalizes_titles() {

@@ -3,6 +3,7 @@
 // Premium skins: the Mains look (free), PlayStation-style blue and Xbox-style green.
 // Each skin follows the dark/light choice. Picking one applies it at once and saves it.
 
+import Link from "next/link";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -73,7 +74,7 @@ export default function SkinPicker() {
       <p className="muted small" style={{ margin: 0 }}>
         {premium
           ? "Your skin also shows on your profile, so visitors see it too."
-          : "Premium unlocks the Cobalt and Jade skins, each in dark and light. Your skin also shows on your profile."}
+          : <Link href="/premium">Cobalt and Jade come with Premium</Link>}
       </p>
       {error && (
         <p className="error" role="alert" style={{ margin: 0 }}>

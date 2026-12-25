@@ -88,9 +88,11 @@ pub async fn fetch(config: &Config, game: &str, handle: &str, platform: Option<&
             let v: Value = c
                 .get(format!("https://api.mozambiquehe.re/bridge?auth={key}&player={}&platform={plat}", enc(handle)))
                 .send()
-                .await?
+                .await
+                .map_err(reqwest::Error::without_url)?
                 .json()
-                .await?;
+                .await
+                .map_err(reqwest::Error::without_url)?;
             if v.get("Error").is_some() || v.pointer("/global/name").is_none() {
                 return Ok(None);
             }

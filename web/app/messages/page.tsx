@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Avatar } from "@/components/PostCard";
-import { api, ApiError, timeAgo, type Author, type Conversation, type DirectMessage } from "@/lib/api";
+import { api, ApiError, isVideo, timeAgo, type Author, type Conversation, type DirectMessage } from "@/lib/api";
 import { useUnread } from "@/lib/unread";
 
 function Messages() {
@@ -156,7 +156,8 @@ function Messages() {
                   const last = !next || next.mine !== m.mine || timeAgo(next.created_at) !== timeAgo(m.created_at);
                   return (
                     <Fragment key={m.id}>
-                      <div className={m.mine ? "bubble mine" : "bubble"}>{m.body}</div>
+                      {m.shared && <SharedPost shared={m.shared} mine={m.mine} />}
+                      {m.body && <div className={m.mine ? "bubble mine" : "bubble"}>{m.body}</div>}
                       {last && <span className={m.mine ? "stamp mine" : "stamp"}>{timeAgo(m.created_at)}</span>}
                     </Fragment>
                   );
@@ -174,6 +175,27 @@ function Messages() {
         </div>
       </div>
     </div>
+  );
+}
+
+function SharedPost({ shared, mine }: { shared: NonNullable<DirectMessage["shared"]>; mine: boolean }) {
+  const style = { alignSelf: mine ? "flex-end" : "flex-start" } as const;
+  if (shared.gone) return <span className="shared muted small" style={style}>This post isn&apos;t available to you.</span>;
+  return (
+    <Link href={`/p/${shared.id}`} className="shared" style={style}>
+      <span className="muted small">
+        {shared.author}
+        {shared.community && ` in ${shared.community}`}
+      </span>
+      {shared.body.trim() && <span className="clamp">{shared.body}</span>}
+      {shared.media &&
+        (isVideo(shared.media) ? (
+          <video src={shared.media} preload="metadata" muted playsInline />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={shared.media} alt="" />
+        ))}
+    </Link>
   );
 }
 

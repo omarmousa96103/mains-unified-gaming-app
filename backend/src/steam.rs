@@ -21,12 +21,18 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::platform_stats as stats;
+
 const OPENID_URL: &str = "https://steamcommunity.com/openid/login";
 const API: &str = "https://api.steampowered.com";
 
+fn return_address(public_api_url: &str, nonce: &str) -> String {
+    format!("{public_api_url}/api/v1/links/steam/callback?state={nonce}")
+}
+
 /// Where to send the player to sign in with Steam.
-pub fn login_url(public_api_url: &str) -> String {
-    let return_to = format!("{public_api_url}/api/v1/links/steam/callback");
+pub fn login_url(public_api_url: &str, nonce: &str) -> String {
+    let return_to = return_address(public_api_url, nonce);
     let identity = "http://specs.openid.net/auth/2.0/identifier_select";
     let params = [
         ("openid.ns", "http://specs.openid.net/auth/2.0"),
@@ -58,8 +64,8 @@ pub fn steam_id_from_claimed_id(claimed_id: &str) -> Option<String> {
 }
 
 /// Checks with Steam that the sign-in answer is genuine and meant for us. Returns the SteamID64.
-pub async fn verify_callback(params: &HashMap<String, String>, public_api_url: &str) -> anyhow::Result<String> {
-    let expected_return = format!("{public_api_url}/api/v1/links/steam/callback");
+pub async fn verify_callback(params: &HashMap<String, String>, public_api_url: &str, nonce: &str) -> anyhow::Result<String> {
+    let expected_return = return_address(public_api_url, nonce);
     match params.get("openid.return_to") {
         Some(r) if r == &expected_return => {}
         _ => bail!("Steam sign-in answer was not meant for Mains"),
@@ -133,24 +139,22 @@ pub struct Summary {
     pub avatarfull: Option<String>,
 }
 
-pub async fn player_summary(key: &str, steam_id: &str) -> anyhow::Result<Option<Summary>> {
-    let url = format!("{API}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={steam_id}");
-    let env: SummariesEnvelope = reqwest::get(url).await?.error_for_status()?.json().await?;
-    Ok(env.response.players.into_iter().next())
+/// The address holds our API key, so it's removed from any error before that can reach a log.
+async fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> anyhow::Result<T> {
+    let get = async { reqwest::get(url).await?.error_for_status()?.json().await };
+    get.await.map_err(|e: reqwest::Error| e.without_url().into())
 }
 
-/// A session longer than the time that passed since the last sync (plus 15 min slack) is flagged.
-pub fn is_suspicious(added_minutes: i32, since_last_sync_minutes: Option<i64>) -> bool {
-    match since_last_sync_minutes {
-        Some(elapsed) => added_minutes as i64 > elapsed + 15,
-        None => false, // first sync: lifetime totals, nothing to compare with
-    }
+pub async fn player_summary(key: &str, steam_id: &str) -> anyhow::Result<Option<Summary>> {
+    let url = format!("{API}/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={steam_id}");
+    let env: SummariesEnvelope = get_json(&url).await?;
+    Ok(env.response.players.into_iter().next())
 }
 
 /// Syncs one linked Steam account. Returns how many games got new playtime.
 pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::Result<usize> {
     let (user_id, steam_id, last_synced): (Uuid, String, Option<OffsetDateTime>) = sqlx::query_as(
-        "SELECT user_id, external_id, last_synced_at FROM platform_accounts WHERE id = $1 AND platform = 'steam'",
+        "SELECT user_id, external_id, last_success_at FROM platform_accounts WHERE id = $1 AND platform = 'steam'",
     )
     .bind(account_id)
     .fetch_one(db)
@@ -159,7 +163,7 @@ pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::R
     let url = format!(
         "{API}/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={steam_id}&include_played_free_games=1&format=json"
     );
-    let owned: OwnedGamesEnvelope = reqwest::get(url).await?.error_for_status()?.json().await?;
+    let owned: OwnedGamesEnvelope = get_json(&url).await?;
     if owned.response.game_count.is_none() {
         sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_sync_error = $2 WHERE id = $1")
             .bind(account_id)
@@ -193,7 +197,6 @@ pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::R
         .bind(game_id)
         .fetch_optional(db)
         .await?;
-        let added = g.playtime_forever - previous.map(|p| p.0).unwrap_or(0);
 
         // Achievements: only for recently played games, to keep API calls low.
         let mut trophies: Option<(i32, i32)> = None;
@@ -213,60 +216,14 @@ pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::R
             }
         }
 
-        if added <= 0 && trophies.is_none() {
-            continue;
-        }
         let last_played = OffsetDateTime::from_unix_timestamp(g.rtime_last_played).ok().filter(|_| g.rtime_last_played > 0);
-
-        let mut tx = db.begin().await?;
-        sqlx::query(
-            "INSERT INTO platform_game_stats (user_id, game_id, platform, minutes_played, trophies_earned, trophies_total, last_played_at, updated_at)
-             VALUES ($1, $2, 'steam', $3, COALESCE($4, 0), COALESCE($5, 0), $6, now())
-             ON CONFLICT (user_id, game_id, platform) DO UPDATE SET
-               minutes_played = EXCLUDED.minutes_played,
-               trophies_earned = COALESCE($4, platform_game_stats.trophies_earned),
-               trophies_total = COALESCE($5, platform_game_stats.trophies_total),
-               last_played_at = COALESCE(EXCLUDED.last_played_at, platform_game_stats.last_played_at),
-               updated_at = now()",
-        )
-        .bind(user_id)
-        .bind(game_id)
-        .bind(g.playtime_forever)
-        .bind(trophies.map(|t| t.0))
-        .bind(trophies.map(|t| t.1))
-        .bind(last_played)
-        .execute(&mut *tx)
-        .await?;
-
-        sqlx::query(
-            "INSERT INTO stat_snapshots (platform_account_id, game_id, minutes_played, trophies_earned) VALUES ($1, $2, $3, $4)",
-        )
-        .bind(account_id)
-        .bind(game_id)
-        .bind(g.playtime_forever)
-        .bind(trophies.map(|t| t.0).unwrap_or(0))
-        .execute(&mut *tx)
-        .await?;
-
-        // The first sync brings lifetime totals; only later syncs create sessions.
-        if added > 0 && previous.is_some() {
-            sqlx::query(
-                "INSERT INTO play_sessions (user_id, game_id, platform, minutes, ended_at, suspicious)
-                 VALUES ($1, $2, 'steam', $3, COALESCE($4, now()), $5)",
-            )
-            .bind(user_id)
-            .bind(game_id)
-            .bind(added)
-            .bind(last_played)
-            .bind(is_suspicious(added, elapsed))
-            .execute(&mut *tx)
-            .await?;
+        let stat = stats::Stat { game_id, minutes: Some(g.playtime_forever), trophies, last_played };
+        if stats::record(db, account_id, user_id, "steam", elapsed, &stat).await? {
+            changed += 1;
         }
-        tx.commit().await?;
-        changed += 1;
     }
 
-    sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_sync_error = NULL WHERE id = $1")
+    sqlx::query("UPDATE platform_accounts SET last_synced_at = now(), last_success_at = now(), last_sync_error = NULL WHERE id = $1")
         .bind(account_id)
         .execute(db)
         .await?;
@@ -299,10 +256,10 @@ mod tests {
 
     #[test]
     fn builds_a_steam_login_url() {
-        let url = login_url("http://localhost:8080");
+        let url = login_url("http://localhost:8080", "abc");
         assert!(url.starts_with("https://steamcommunity.com/openid/login?"));
         assert!(url.contains("openid.mode=checkid_setup"));
-        assert!(url.contains("openid.return_to=http%3A%2F%2Flocalhost%3A8080%2Fapi%2Fv1%2Flinks%2Fsteam%2Fcallback"));
+        assert!(url.contains("openid.return_to=http%3A%2F%2Flocalhost%3A8080%2Fapi%2Fv1%2Flinks%2Fsteam%2Fcallback%3Fstate%3Dabc"));
     }
 
     #[test]
@@ -317,8 +274,8 @@ mod tests {
 
     #[test]
     fn flags_impossible_sessions() {
-        assert!(!is_suspicious(60, Some(60)));
-        assert!(is_suspicious(300, Some(60)));
-        assert!(!is_suspicious(5000, None));
+        assert!(!stats::is_suspicious(60, Some(60)));
+        assert!(stats::is_suspicious(300, Some(60)));
+        assert!(!stats::is_suspicious(5000, None));
     }
 }

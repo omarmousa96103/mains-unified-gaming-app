@@ -22,6 +22,7 @@ use crate::{error::AppError, AppState};
 
 pub const SESSION_COOKIE: &str = "mains_session";
 const SESSION_DAYS: i64 = 30;
+const MAX_PASSWORD_BYTES: usize = 800;
 
 pub fn hash_password(password: &str) -> anyhow::Result<String> {
     let salt = SaltString::generate(&mut OsRng);
@@ -36,6 +37,36 @@ pub fn verify_password(password: &str, stored_hash: &str) -> bool {
         Ok(parsed) => Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok(),
         Err(_) => false,
     }
+}
+
+/// Checks a password without blocking other requests (hashing is slow on purpose). When there is no
+/// account, it does the same amount of work, so response times don't reveal which emails exist.
+pub async fn check_password(password: String, stored_hash: Option<String>) -> bool {
+    static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if password.len() > MAX_PASSWORD_BYTES {
+        return false;
+    }
+    tokio::task::spawn_blocking(move || match stored_hash {
+        Some(h) => verify_password(&password, &h),
+        None => {
+            let dummy = DUMMY.get_or_init(|| hash_password("not a real password").unwrap_or_default());
+            verify_password(&password, dummy);
+            false
+        }
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Checks the length, then hashes without blocking other requests.
+pub async fn new_password(password: String) -> Result<String, AppError> {
+    if password.chars().count() < 8 {
+        return Err(AppError::bad("WEAK_PASSWORD", "Password must be at least 8 characters"));
+    }
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(AppError::bad("LONG_PASSWORD", "Passwords can be up to 200 characters"));
+    }
+    Ok(tokio::task::spawn_blocking(move || hash_password(&password)).await.map_err(|e| AppError::Internal(e.into()))??)
 }
 
 fn hash_token(token: &str) -> String {
@@ -104,10 +135,8 @@ impl FromRequestParts<AppState> for MaybeUser {
 
 /// The signed-in user, available to any handler that asks for it.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // is_admin is used by the admin routes coming next
 pub struct CurrentUser {
     pub id: Uuid,
-    pub is_admin: bool,
 }
 
 impl FromRequestParts<AppState> for CurrentUser {
@@ -117,8 +146,8 @@ impl FromRequestParts<AppState> for CurrentUser {
         let jar = CookieJar::from_headers(&parts.headers);
         let token = jar.get(SESSION_COOKIE).map(|c| c.value().to_owned()).ok_or(AppError::Unauthorized)?;
 
-        let row: Option<(Uuid, bool)> = sqlx::query_as(
-            "SELECT u.id, u.is_admin
+        let row: Option<(Uuid,)> = sqlx::query_as(
+            "SELECT u.id
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = $1 AND s.expires_at > now() AND u.banned_at IS NULL",
         )
@@ -126,7 +155,7 @@ impl FromRequestParts<AppState> for CurrentUser {
         .fetch_optional(&state.db)
         .await?;
 
-        let (id, is_admin) = row.ok_or(AppError::Unauthorized)?;
-        Ok(CurrentUser { id, is_admin })
+        let (id,) = row.ok_or(AppError::Unauthorized)?;
+        Ok(CurrentUser { id })
     }
 }

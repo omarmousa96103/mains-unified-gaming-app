@@ -54,6 +54,7 @@ pub struct Me {
     /// Moderates at least one community (shows the Moderation page).
     pub moderates: bool,
     pub notify_daily_rank: bool,
+    pub notify_friend_online: bool,
     pub is_minor: bool,
     pub email_verified: bool,
     pub onboarding_completed: bool,
@@ -85,8 +86,8 @@ pub async fn register(
     if !email.contains('@') || email.len() > 254 {
         return Err(AppError::bad("INVALID_EMAIL", "Enter a valid email address"));
     }
-    if body.password.chars().count() < 8 {
-        return Err(AppError::bad("WEAK_PASSWORD", "Password must be at least 8 characters"));
+    if body.display_name.as_deref().is_some_and(|d| d.trim().chars().count() > 40) {
+        return Err(AppError::bad("INVALID_DISPLAY_NAME", "Display names are 1–40 characters"));
     }
     let username_ok = (3..=20).contains(&username.len())
         && username.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
@@ -104,7 +105,7 @@ pub async fn register(
     // Players under 18 start with the safer settings: DMs and activity for friends only.
     let (dm_privacy, activity_visibility) = if age < 18 { ("friends", "friends") } else { ("people_i_follow", "followers") };
 
-    let password_hash = auth::hash_password(&body.password)?;
+    let password_hash = auth::new_password(body.password).await?;
     let display_name = body.display_name.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| username.clone());
 
     let inserted: Result<(Uuid,), sqlx::Error> = sqlx::query_as(
@@ -168,10 +169,7 @@ pub async fn login(
 
     // Same message whether the email or the password is wrong, so attackers can't tell which.
     let wrong = || AppError::bad("WRONG_CREDENTIALS", "Wrong email or password");
-    let ok = match &row {
-        Some((_, Some(hash), _)) => auth::verify_password(&body.password, hash),
-        _ => false,
-    };
+    let ok = auth::check_password(body.password, row.as_ref().and_then(|r| r.1.clone())).await;
     if !ok {
         sqlx::query("INSERT INTO login_failures (email) VALUES ($1)").bind(&email).execute(&state.db).await?;
         return Err(wrong());
@@ -213,7 +211,7 @@ async fn load_me(state: &AppState, user_id: Uuid) -> AppResult<Me> {
                 dm_privacy, activity_visibility, theme,
                 CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin,
                 is_premium(id) AS is_premium, is_admin,
-                EXISTS (SELECT 1 FROM community_members m WHERE m.user_id = users.id AND m.role IN ('moderator', 'admin')) AS moderates, notify_daily_rank,
+                EXISTS (SELECT 1 FROM community_members m WHERE m.user_id = users.id AND m.role IN ('moderator', 'admin')) AS moderates, notify_daily_rank, notify_friend_online,
                 (birth_date > (current_date - interval '18 years')) AS is_minor,
                 (email_verified_at IS NOT NULL) AS email_verified,
                 (onboarding_completed_at IS NOT NULL) AS onboarding_completed,
@@ -257,7 +255,7 @@ pub async fn request_deletion(
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    if !hash.map(|h| auth::verify_password(&body.password, &h)).unwrap_or(false) {
+    if !auth::check_password(body.password, hash).await {
         return Err(AppError::bad("WRONG_CREDENTIALS", "Wrong password"));
     }
     sqlx::query("UPDATE users SET deletion_requested_at = now() WHERE id = $1").bind(user.id).execute(&state.db).await?;
@@ -266,15 +264,40 @@ pub async fn request_deletion(
     Ok(jar.add(expired))
 }
 
+/// Erases accounts whose 30 days are up, including their uploaded files.
+pub async fn erase_deleted_accounts(state: &AppState) -> Result<u64, sqlx::Error> {
+    let due: Vec<(Uuid,)> = sqlx::query_as("SELECT id FROM users WHERE deletion_requested_at < now() - interval '30 days' LIMIT 200")
+        .fetch_all(&state.db)
+        .await?;
+    let mut gone = 0;
+    for (user,) in due {
+        let files: Vec<(String,)> = sqlx::query_as("SELECT storage_key FROM uploads WHERE user_id = $1").bind(user).fetch_all(&state.db).await?;
+        let mut all_deleted = true;
+        for (key,) in files {
+            if let Err(e) = state.storage.delete(&key).await {
+                tracing::warn!("couldn't delete {key}: {e}");
+                all_deleted = false; // keep the account row and try again next hour
+            }
+        }
+        if all_deleted {
+            // Communities they were in lose a member.
+            sqlx::query("UPDATE communities SET member_count = GREATEST(member_count - 1, 0) WHERE id IN (SELECT community_id FROM community_members WHERE user_id = $1)")
+                .bind(user).execute(&state.db).await?;
+            gone += sqlx::query("DELETE FROM users WHERE id = $1").bind(user).execute(&state.db).await?.rows_affected();
+        }
+    }
+    Ok(gone)
+}
+
 /// Runs every hour: erases accounts 30 days after deletion was asked for, expired sessions,
 /// and old failed-login records.
-pub async fn cleanup_loop(db: sqlx::PgPool) {
+pub async fn cleanup_loop(state: AppState) {
+    let db = state.db.clone();
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
     loop {
         tick.tick().await;
         let r = async {
-            let gone = sqlx::query("DELETE FROM users WHERE deletion_requested_at < now() - interval '30 days'")
-                .execute(&db).await?.rows_affected();
+            let gone = erase_deleted_accounts(&state).await?;
             sqlx::query("DELETE FROM sessions WHERE expires_at < now()").execute(&db).await?;
             sqlx::query("DELETE FROM login_failures WHERE created_at < now() - interval '1 day'").execute(&db).await?;
             sqlx::query("DELETE FROM notifications WHERE created_at < now() - interval '90 days'").execute(&db).await?;

@@ -17,6 +17,8 @@ pub struct Config {
     pub public_api_url: String,
     /// Optional keys. Features that need a missing key are switched off, not broken.
     pub igdb_client_id: Option<String>,
+    /// `true` when the API runs behind Caddy: then the visitor's address is read from X-Forwarded-For.
+    pub trust_proxy: bool,
     pub igdb_client_secret: Option<String>,
     pub steam_api_key: Option<String>,
     /// Cloudflare R2 for pictures. Without it, uploads are saved in `upload_dir` and served by the API.
@@ -58,6 +60,7 @@ impl Config {
             cookie_secure: std::env::var("COOKIE_SECURE").map(|v| v == "true").unwrap_or(false),
             cookie_same_site_none: std::env::var("COOKIE_SAME_SITE").map(|v| v.eq_ignore_ascii_case("none")).unwrap_or(false),
             public_api_url: std::env::var("PUBLIC_API_URL").unwrap_or_else(|_| "http://localhost:8080".into()),
+            trust_proxy: std::env::var("TRUST_PROXY").map(|v| v == "true").unwrap_or(false),
             igdb_client_id: optional("IGDB_CLIENT_ID"),
             igdb_client_secret: optional("IGDB_CLIENT_SECRET"),
             steam_api_key: optional("STEAM_API_KEY"),

@@ -92,10 +92,6 @@ pub async fn get_ladder(
         Some("trophies") => "trophies",
         Some(_) => return Err(AppError::bad("INVALID_METRIC", "Use hours or trophies")),
     };
-    if metric == "trophies" && period == "month" {
-        // Needs per-trophy unlock times; comes with full trophy import.
-        return Err(AppError::bad("NOT_YET", "Monthly trophy ladders are coming soon; try all-time"));
-    }
 
     let now = OffsetDateTime::now_utc();
     let month_start = Date::from_calendar_date(now.year(), now.month(), 1)
@@ -104,6 +100,10 @@ pub async fn get_ladder(
         .assume_utc();
 
     let scores = match (period, metric) {
+        ("month", "trophies") => {
+            "SELECT user_id, SUM(trophies)::bigint AS value FROM trophy_gains
+             WHERE game_id = $1 AND platform = $2 AND earned_at >= $3 GROUP BY user_id"
+        }
         ("month", _) => {
             "SELECT user_id, SUM(minutes)::bigint AS value FROM play_sessions
              WHERE game_id = $1 AND platform = $2 AND ended_at >= $3 AND NOT suspicious

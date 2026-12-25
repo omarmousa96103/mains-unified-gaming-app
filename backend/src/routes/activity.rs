@@ -12,19 +12,7 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use crate::{auth::CurrentUser, error::AppResult, routes::posts::Author, AppState};
 
 /// Followed players whose activity the viewer ($1) may see.
-const VISIBLE: &str = "
-    SELECT u.id FROM follows f JOIN users u ON u.id = f.followee_id
-    WHERE f.follower_id = $1 AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = u.id AND b.blocked_id = $1)
-                                               OR (b.blocker_id = $1 AND b.blocked_id = u.id))
-      AND (
-        -- Players under 18: friends only, whatever the setting says.
-        (u.birth_date > current_date - interval '18 years' AND u.activity_visibility <> 'nobody'
-         AND EXISTS (SELECT 1 FROM follows back WHERE back.follower_id = u.id AND back.followee_id = $1))
-        OR (u.birth_date <= current_date - interval '18 years'
-            AND (u.activity_visibility IN ('everyone', 'followers')
-                 OR (u.activity_visibility = 'friends'
-                     AND EXISTS (SELECT 1 FROM follows back WHERE back.follower_id = u.id AND back.followee_id = $1)))))";
+const VISIBLE: &str = "SELECT f.followee_id FROM follows f WHERE f.follower_id = $1 AND can_see_activity($1, f.followee_id)";
 
 #[derive(Serialize)]
 pub struct GameRef {

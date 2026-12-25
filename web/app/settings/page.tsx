@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { useTheme, type FontSize, type ThemeChoice } from "@/lib/theme";
 import PictureSettings from "@/components/PictureSettings";
 import CompetitiveSettings from "@/components/CompetitiveSettings";
+import BlockedPlayers from "@/components/BlockedPlayers";
 import Fold from "@/components/Fold";
 import SkinPicker from "@/components/SkinPicker";
 
@@ -159,6 +160,7 @@ function Settings() {
       <CompetitiveSettings />
 
       <Fold title="Privacy">
+        <BlockedPlayers />
         <form className="stack" onSubmit={save}>
           {me.is_minor && (
             <p className="muted small" style={{ margin: 0 }}>
@@ -205,7 +207,10 @@ function Settings() {
         </form>
       </Fold>
 
-      <DailyRankToggle />
+      <NotificationSettings />
+      <Link className="nav-row" style={{ borderTop: 0, borderBottom: "1px solid var(--border)", fontSize: 17, fontWeight: 500 }} href="/premium">
+        Premium
+      </Link>
       <AccountLinks />
       <DeleteAccount />
       <p className="muted small" style={{ paddingTop: 16 }}>
@@ -293,27 +298,27 @@ function DeleteAccount() {
 }
 
 // Saved right away, like the theme.
-function DailyRankToggle() {
+function NotificationSettings() {
   const { me, refresh } = useAuth();
-  const [on, setOn] = useState(me?.notify_daily_rank ?? true);
+  const [on, setOn] = useState({ notify_friend_online: me?.notify_friend_online ?? true, notify_daily_rank: me?.notify_daily_rank ?? true });
+  async function change(key: keyof typeof on, value: boolean) {
+    setOn({ ...on, [key]: value });
+    try {
+      await api("/me", { method: "PATCH", body: { [key]: value } });
+      refresh();
+    } catch {
+      setOn(on);
+    }
+  }
   return (
     <Fold title="Notifications">
-      <label className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={async (e) => {
-            const next = e.target.checked;
-            setOn(next);
-            try {
-              await api("/me", { method: "PATCH", body: { notify_daily_rank: next } });
-              refresh();
-            } catch {
-              setOn(!next);
-            }
-          }}
-        />
-        Daily ladder update (&quot;you moved up 3 places on Elden Ring&quot;) for your Top 4 games
+      <label className="row nowrap">
+        <input type="checkbox" checked={on.notify_friend_online} onChange={(e) => change("notify_friend_online", e.target.checked)} />
+        When a friend comes online
+      </label>
+      <label className="row nowrap">
+        <input type="checkbox" checked={on.notify_daily_rank} onChange={(e) => change("notify_daily_rank", e.target.checked)} />
+        Once a day, when my ladder rank moved
       </label>
     </Fold>
   );

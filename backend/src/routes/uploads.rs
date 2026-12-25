@@ -3,6 +3,7 @@
 //! Every picture is decoded and saved again by the server. That strips hidden data such as
 //! GPS location from phone photos, and rejects files that only pretend to be pictures.
 //! Sizes are fixed per use (avatars are square, banners 3:1, posters 2:3).
+//! Video clips go through ffmpeg instead (see clips.rs).
 //! Animated GIF banners are a Premium feature and are kept as they are (up to 6 MB).
 
 use axum::{
@@ -16,6 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::CurrentUser,
+    clips::{self, MAX_CLIP_BYTES},
     error::{AppError, AppResult},
     AppState,
 };
@@ -107,18 +109,25 @@ pub async fn upload(State(state): State<AppState>, user: CurrentUser, mut form: 
         match field.name() {
             Some("purpose") => purpose = Some(field.text().await.unwrap_or_default()),
             Some("file") => {
-                let bytes = field.bytes().await.map_err(|_| AppError::bad("TOO_BIG", "Pictures can be up to 10 MB"))?;
-                if bytes.len() > MAX_BYTES {
-                    return Err(AppError::bad("TOO_BIG", "Pictures can be up to 10 MB"));
+                // The website sends `purpose` first, so pictures over 10 MB stop here.
+                let clip = purpose.as_deref() == Some("clip");
+                let (max, message) = if clip { (MAX_CLIP_BYTES, "Clips can be up to 60 MB") } else { (MAX_BYTES, "Pictures can be up to 10 MB") };
+                let mut field = field;
+                let mut bytes = Vec::new();
+                while let Some(chunk) = field.chunk().await.map_err(|_| AppError::bad("TOO_BIG", message))? {
+                    if bytes.len() + chunk.len() > max {
+                        return Err(AppError::bad("TOO_BIG", message));
+                    }
+                    bytes.extend_from_slice(&chunk);
                 }
-                data = Some(bytes.to_vec());
+                data = Some(bytes);
             }
             _ => {}
         }
     }
     let purpose = purpose.ok_or(AppError::bad("BAD_UPLOAD", "Missing purpose"))?;
     let data = data.ok_or(AppError::bad("BAD_UPLOAD", "Missing file"))?;
-    if shape(&purpose).is_none() {
+    if purpose != "clip" && shape(&purpose).is_none() {
         return Err(AppError::bad("BAD_UPLOAD", "Unknown upload type"));
     }
 
@@ -138,11 +147,25 @@ pub async fn upload(State(state): State<AppState>, user: CurrentUser, mut form: 
         return Err(AppError::bad("PREMIUM_REQUIRED", "Animated GIF banners come with Premium"));
     }
 
-    let p = purpose.clone();
-    let processed = tokio::task::spawn_blocking(move || process(&data, &p, premium))
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .map_err(|m| AppError::bad("BAD_PICTURE", m))?;
+    if purpose == "clip" {
+        let (clips,): (i64,) = sqlx::query_as("SELECT count(*) FROM uploads WHERE user_id = $1 AND purpose = 'clip' AND created_at > now() - interval '1 hour'")
+            .bind(user.id)
+            .fetch_one(&state.db)
+            .await?;
+        if clips >= 10 {
+            return Err(AppError::bad("SLOW_DOWN", "You can upload 10 clips an hour. Try again later."));
+        }
+    }
+    let processed = if purpose == "clip" {
+        let c = clips::process(data).await.map_err(|m| AppError::bad("BAD_CLIP", m))?;
+        Processed { bytes: c.bytes, content_type: "video/mp4", ext: "mp4", width: c.width, height: c.height }
+    } else {
+        let p = purpose.clone();
+        tokio::task::spawn_blocking(move || process(&data, &p, premium))
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?
+            .map_err(|m| AppError::bad("BAD_PICTURE", m))?
+    };
 
     let id = Uuid::new_v4();
     let key = format!("{purpose}/{}/{id}.{}", user.id, processed.ext);
@@ -178,6 +201,19 @@ pub async fn claim(state: &AppState, user: Uuid, upload: Uuid, purpose: &str) ->
     .fetch_optional(&state.db)
     .await?;
     row.map(|r| r.0).ok_or(AppError::bad("BAD_UPLOAD", "Upload not found"))
+}
+
+/// Claims a picture or clip for a post. Returns its address and kind ("image" or "video").
+pub async fn claim_media(state: &AppState, user: Uuid, upload: Uuid) -> AppResult<(String, &'static str)> {
+    let row: Option<(String, String)> = sqlx::query_as(
+        "UPDATE uploads SET used_at = now() WHERE id = $1 AND user_id = $2 AND purpose IN ('post', 'clip') AND used_at IS NULL RETURNING url, purpose",
+    )
+    .bind(upload)
+    .bind(user)
+    .fetch_optional(&state.db)
+    .await?;
+    let (url, purpose) = row.ok_or(AppError::bad("BAD_UPLOAD", "Upload not found"))?;
+    Ok((url, if purpose == "clip" { "video" } else { "image" }))
 }
 
 /// Lets an old picture be cleaned up once nothing uses it anymore.

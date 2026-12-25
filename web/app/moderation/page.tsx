@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import { Moderators, SiteBans } from "@/components/AdminLists";
 import { Avatar } from "@/components/PostCard";
 import {
   api,
@@ -19,7 +20,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-type Tab = "reports" | "applications" | "bans";
+type Tab = "reports" | "applications" | "bans" | "moderators" | "site";
 
 const REASON: Record<string, string> = {
   spam: "Spam or scams",
@@ -42,7 +43,7 @@ function Moderation() {
   if (!me.moderates && !me.is_admin) {
     return <p className="muted">This page is for community moderators.</p>;
   }
-  const tabs: [Tab, string][] = [["reports", "Reports"], ...(me.is_admin ? ([["applications", "Mod applications"]] as [Tab, string][]) : []), ["bans", "Bans"]];
+  const tabs: [Tab, string][] = [["reports", "Reports"], ...(me.is_admin ? ([["applications", "Applications"], ["moderators", "Moderators"]] as [Tab, string][]) : []), ["bans", "Community bans"], ...(me.is_admin ? ([["site", "Site bans"]] as [Tab, string][]) : [])];
   return (
     <div className="stack" style={{ gap: 20, maxWidth: 900 }}>
       <div className="stack" style={{ gap: 4 }}>
@@ -65,6 +66,8 @@ function Moderation() {
       </div>
       {tab === "reports" && <Reports admin={me.is_admin} />}
       {tab === "applications" && me.is_admin && <Applications />}
+      {tab === "moderators" && me.is_admin && <Moderators />}
+      {tab === "site" && me.is_admin && <SiteBans />}
       {tab === "bans" && <Bans initial={params.get("c")} />}
     </div>
   );

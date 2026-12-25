@@ -84,6 +84,77 @@ async fn user_id(state: &AppState, username: &str) -> AppResult<Uuid> {
     row.map(|r| r.0).ok_or(AppError::NotFound("User not found"))
 }
 
+/// A notification about a player's role in a community, with the admin's note if there is one.
+async fn tell(state: &AppState, player: Uuid, kind: &str, community: Uuid, by: Uuid, note: Option<&str>) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO notifications (user_id, kind, actor_id, data)
+         SELECT $1, $2, $4, jsonb_strip_nulls(jsonb_build_object('game_slug', g.slug, 'game_title', g.title, 'note', $5::text))
+         FROM communities c JOIN games g ON g.id = c.game_id WHERE c.id = $3",
+    )
+    .bind(player)
+    .bind(kind)
+    .bind(community)
+    .bind(by)
+    .bind(note)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct ModeratorView {
+    pub user: Author,
+    pub game_slug: String,
+    pub game_title: String,
+    /// Reports handled and content removed in the last 30 days.
+    pub actions: i64,
+}
+
+/// GET /admin/moderators: every community moderator.
+pub async fn moderators(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<ModeratorView>>> {
+    require_admin(&state, user.id).await?;
+    let rows: Vec<(String, String, Option<String>, String, String, i64)> = sqlx::query_as(
+        "SELECT u.username, u.display_name, u.avatar_url, g.slug, g.title,
+                (SELECT count(*) FROM mod_actions a WHERE a.actor_id = u.id AND a.community_id = c.id AND a.created_at > now() - interval '30 days')
+         FROM community_members m JOIN users u ON u.id = m.user_id
+         JOIN communities c ON c.id = m.community_id JOIN games g ON g.id = c.game_id
+         WHERE m.role = 'moderator' ORDER BY g.title, u.display_name",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(username, display_name, avatar_url, game_slug, game_title, actions)| ModeratorView {
+                user: Author { username, display_name, avatar_url },
+                game_slug,
+                game_title,
+                actions,
+            })
+            .collect(),
+    ))
+}
+
+#[derive(Serialize)]
+pub struct SiteBanView {
+    pub user: Author,
+    pub reason: Option<String>,
+    pub banned_at: String,
+}
+
+/// GET /admin/bans: players banned from all of Mains.
+pub async fn site_bans(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<SiteBanView>>> {
+    require_admin(&state, user.id).await?;
+    let rows: Vec<(String, String, Option<String>, Option<String>, OffsetDateTime)> =
+        sqlx::query_as("SELECT username, display_name, avatar_url, ban_reason, banned_at FROM users WHERE banned_at IS NOT NULL ORDER BY banned_at DESC LIMIT 500")
+            .fetch_all(&state.db)
+            .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(username, display_name, avatar_url, reason, at)| SiteBanView { user: Author { username, display_name, avatar_url }, reason, banned_at: ts(at) })
+            .collect(),
+    ))
+}
+
 // ---------------- Applications ----------------
 
 #[derive(Deserialize)]
@@ -321,7 +392,7 @@ pub async fn decide(State(state): State<AppState>, user: CurrentUser, Path(id): 
     }
     tx.commit().await?;
     log(&state, user.id, if d.approve { "approve_mod" } else { "reject_mod" }, Some(community), Some(applicant), Some(id), note.as_deref()).await?;
-    notify(&state.db, applicant, if d.approve { "mod_approved" } else { "mod_rejected" }, user.id, None).await?;
+    tell(&state, applicant, if d.approve { "mod_approved" } else { "mod_rejected" }, community, user.id, note.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -330,11 +401,16 @@ pub async fn remove_moderator(State(state): State<AppState>, user: CurrentUser, 
     require_admin(&state, user.id).await?;
     let community = community_id(&state, &slug).await?;
     let target = user_id(&state, &username).await?;
-    sqlx::query("UPDATE community_members SET role = 'member' WHERE community_id = $1 AND user_id = $2 AND role = 'moderator'")
+    let changed = sqlx::query("UPDATE community_members SET role = 'member' WHERE community_id = $1 AND user_id = $2 AND role = 'moderator'")
         .bind(community)
         .bind(target)
         .execute(&state.db)
-        .await?;
+        .await?
+        .rows_affected();
+    if changed == 0 {
+        return Err(AppError::NotFound("They don't moderate this community"));
+    }
+    tell(&state, target, "mod_removed", community, user.id, None).await?;
     log(&state, user.id, "remove_mod", Some(community), Some(target), None, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }

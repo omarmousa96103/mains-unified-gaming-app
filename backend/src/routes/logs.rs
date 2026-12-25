@@ -155,7 +155,7 @@ const SELECT: &str = "
            l.created_at
     FROM game_logs l JOIN users u ON u.id = l.user_id JOIN games g ON g.id = l.game_id
     WHERE l.deleted_at IS NULL AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = $1 AND b.blocked_id = l.user_id)";
+      AND NOT hidden_from($1, l.user_id, NULL)";
 
 async fn one(state: &AppState, viewer: Uuid, id: Uuid) -> AppResult<LogView> {
     let row = sqlx::query_as::<_, Row>(&format!("{SELECT} AND l.id = $2"))
@@ -382,7 +382,7 @@ pub async fn diary(
 /// POST /logs/{id}/like
 pub async fn like(State(state): State<AppState>, user: CurrentUser, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
     let added = sqlx::query(
-        "INSERT INTO game_log_likes (log_id, user_id) SELECT id, $2 FROM game_logs WHERE id = $1 AND deleted_at IS NULL ON CONFLICT DO NOTHING",
+        "INSERT INTO game_log_likes (log_id, user_id) SELECT id, $2 FROM game_logs WHERE id = $1 AND deleted_at IS NULL AND NOT hidden_from($2, user_id, NULL) ON CONFLICT DO NOTHING",
     )
     .bind(id)
     .bind(user.id)

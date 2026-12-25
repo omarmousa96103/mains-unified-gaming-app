@@ -31,7 +31,7 @@ So: buy the domain first, then point `mains.gg` at Vercel and `api.mains.gg` at 
 2. In the VM's network settings ("Security List"), allow incoming TCP 80 and 443.
 3. On the VM:
    ```bash
-   sudo apt update && sudo apt install -y build-essential pkg-config git caddy
+   sudo apt update && sudo apt install -y build-essential pkg-config git caddy ffmpeg
    curl https://sh.rustup.rs -sSf | sh -s -- -y && source ~/.cargo/env
    git clone https://github.com/omarmousa96103/mains-unified-gaming-app.git
    cd mains-unified-gaming-app/backend && cargo build --release
@@ -56,6 +56,7 @@ BIND_ADDR=127.0.0.1:8080
 WEB_ORIGIN=https://mains.gg
 PUBLIC_API_URL=https://api.mains.gg
 COOKIE_SECURE=true
+TRUST_PROXY=true        # the API sits behind Caddy; needed for the sign-in limits
 TOKEN_ENCRYPTION_KEY=   # openssl rand -hex 32 — back it up somewhere safe, never change it
 # plus the keys from your Notion list: IGDB, Steam, R2, Resend, OpenXBL, FACEIT, ...
 ```

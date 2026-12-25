@@ -145,9 +145,8 @@ pub struct ResetBody {
 
 /// POST /auth/reset-password: sets the new password and signs out everywhere.
 pub async fn reset(State(state): State<AppState>, Json(b): Json<ResetBody>) -> AppResult<StatusCode> {
-    if b.password.chars().count() < 8 {
-        return Err(AppError::bad("WEAK_PASSWORD", "Password must be at least 8 characters"));
-    }
+    // Checked before the link is used up, so a too-short password doesn't waste it.
+    let hashed = auth::new_password(b.password).await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "DELETE FROM email_tokens WHERE token_hash = $1 AND purpose = 'reset' AND expires_at > now() RETURNING user_id",
     )
@@ -155,7 +154,6 @@ pub async fn reset(State(state): State<AppState>, Json(b): Json<ResetBody>) -> A
     .fetch_optional(&state.db)
     .await?;
     let (user,) = row.ok_or(AppError::bad("INVALID_LINK", "This link has expired or was already used. Ask for a new one."))?;
-    let hashed = auth::hash_password(&b.password)?;
     // Using the link proves they own the inbox, so the email counts as confirmed too.
     sqlx::query("UPDATE users SET password_hash = $2, email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1")
         .bind(user)

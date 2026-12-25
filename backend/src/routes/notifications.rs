@@ -93,10 +93,13 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|r| NotificationView {
+            .map(|r| {
+                let kind = r.kind.clone();
+                NotificationView {
                 id: r.id,
-                kind: r.kind,
-                actor: match (r.username, r.display_name) {
+                kind: kind.clone(),
+                // Which moderator acted stays private, so nobody goes after them.
+                actor: match (r.username.filter(|_| !matches!(kind.as_str(), "content_removed" | "community_ban")), r.display_name) {
                     (Some(username), Some(display_name)) => Some(Author { username, display_name, avatar_url: r.avatar_url }),
                     _ => None,
                 },
@@ -108,6 +111,7 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult
                 data: r.data,
                 read: r.read_at.is_some(),
                 created_at: r.created_at.format(&Rfc3339).unwrap_or_default(),
+                }
             })
             .collect(),
     ))
@@ -128,7 +132,7 @@ pub async fn unread(State(state): State<AppState>, user: CurrentUser) -> AppResu
                 AND (n.actor_id IS NULL OR (a.banned_at IS NULL AND a.deletion_requested_at IS NULL))),
            (SELECT count(*) FROM conversations c
               JOIN users u ON u.id = CASE WHEN c.user_a = $1 THEN c.user_b ELSE c.user_a END
-              WHERE (c.user_a = $1 OR c.user_b = $1) AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
+              WHERE (c.user_a = $1 OR c.user_b = $1) AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL AND NOT hidden_from($1, u.id, NULL)
                 AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender_id <> $1
                               AND m.created_at > COALESCE((SELECT last_read_at FROM conversation_reads r
                                                             WHERE r.conversation_id = c.id AND r.user_id = $1), 'epoch')))",

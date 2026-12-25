@@ -29,7 +29,7 @@ function LadderView() {
   const [error, setError] = useState<string | null>(null);
 
   // Monthly trophy ladders aren't available yet, so trophies means all-time.
-  const effectivePeriod = metric === "trophies" ? "all" : period;
+  const effectivePeriod = period;
 
   useEffect(() => {
     const q = new URLSearchParams({ period: effectivePeriod, metric });
@@ -66,7 +66,7 @@ function LadderView() {
           ))}
         </div>
         <div className="seg" aria-label="Season">
-          <button aria-pressed={effectivePeriod === "month"} disabled={metric === "trophies"} onClick={() => setPeriod("month")}>
+          <button aria-pressed={effectivePeriod === "month"} onClick={() => setPeriod("month")}>
             Month
           </button>
           <button aria-pressed={effectivePeriod === "all"} onClick={() => setPeriod("all")}>

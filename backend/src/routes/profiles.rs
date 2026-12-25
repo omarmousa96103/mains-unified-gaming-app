@@ -47,6 +47,15 @@ pub struct Profile {
     pub is_self: bool,
     pub is_following: bool,
     pub follows_you: bool,
+    pub blocked_by_me: bool,
+    /// Online right now, if the viewer may see this player's activity.
+    pub online: Option<Online>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Online {
+    pub platform: String,
+    pub game_name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -154,6 +163,18 @@ pub async fn get_profile(
         _ => (false, false),
     };
 
+    let viewer_or_nil = viewer_id.unwrap_or(Uuid::nil());
+    let blocked_by_me = is_blocked_by(&state, viewer_or_nil, row.id).await?;
+    let online = sqlx::query_as::<_, Online>(
+        "SELECT a.platform, p.game_name FROM presence p JOIN platform_accounts a ON a.id = p.platform_account_id
+         WHERE a.user_id = $1 AND p.online AND p.checked_at > now() - interval '30 minutes' AND can_see_activity($2, $1)
+         ORDER BY (p.game_name IS NOT NULL) DESC LIMIT 1",
+    )
+    .bind(row.id)
+    .bind(viewer_or_nil)
+    .fetch_optional(&state.db)
+    .await?;
+
     let badges = sqlx::query_as::<_, Badge>(
         "SELECT g.slug AS game_slug, g.title AS game_title, b.platform, b.place, to_char(b.season, 'YYYY-MM') AS season, b.minutes
          FROM ladder_badges b JOIN games g ON g.id = b.game_id
@@ -188,6 +209,8 @@ pub async fn get_profile(
         is_self: viewer_id == Some(row.id),
         is_following,
         follows_you,
+        blocked_by_me,
+        online,
     }))
 }
 
@@ -218,6 +241,7 @@ pub struct UpdateMe {
     pub theme: Option<String>,
     pub skin: Option<String>,
     pub notify_daily_rank: Option<bool>,
+    pub notify_friend_online: Option<bool>,
 }
 
 /// PATCH /me: change only the fields that were sent.
@@ -297,7 +321,8 @@ pub async fn update_me(
             activity_visibility = COALESCE($8, activity_visibility),
             theme               = COALESCE($9, theme),
             skin                = COALESCE($10, skin),
-            notify_daily_rank   = COALESCE($11, notify_daily_rank)
+            notify_daily_rank   = COALESCE($11, notify_daily_rank),
+            notify_friend_online = COALESCE($12, notify_friend_online)
          WHERE id = $1",
     )
     .bind(user.id)
@@ -311,6 +336,7 @@ pub async fn update_me(
     .bind(body.theme)
     .bind(body.skin)
     .bind(body.notify_daily_rank)
+    .bind(body.notify_friend_online)
     .execute(&state.db)
     .await?;
 
@@ -392,28 +418,35 @@ pub struct Page<T> {
 /// GET /users/{username}/followers
 pub async fn followers(
     State(state): State<AppState>,
+    MaybeUser(viewer): MaybeUser,
     Path(username): Path<String>,
     Query(params): Query<PageParams>,
 ) -> AppResult<Json<Page<UserCard>>> {
-    follow_list(&state, &username, params, true).await
+    follow_list(&state, viewer.map(|v| v.id), &username, params, true).await
 }
 
 /// GET /users/{username}/following
 pub async fn following(
     State(state): State<AppState>,
+    MaybeUser(viewer): MaybeUser,
     Path(username): Path<String>,
     Query(params): Query<PageParams>,
 ) -> AppResult<Json<Page<UserCard>>> {
-    follow_list(&state, &username, params, false).await
+    follow_list(&state, viewer.map(|v| v.id), &username, params, false).await
 }
 
 async fn follow_list(
     state: &AppState,
+    viewer: Option<Uuid>,
     username: &str,
     params: PageParams,
     followers: bool,
 ) -> AppResult<Json<Page<UserCard>>> {
     let target = find_user(state, username).await?;
+    let viewer = viewer.unwrap_or(Uuid::nil());
+    if is_blocked_by(state, target.id, viewer).await? {
+        return Err(AppError::NotFound("User not found"));
+    }
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
     // The cursor is the follow time of the last item shown, newest first.
     let before = match params.cursor {
@@ -429,12 +462,14 @@ async fn follow_list(
         "SELECT u.username, u.display_name, u.avatar_url, f.created_at AS followed_at
          FROM follows f JOIN users u ON u.id = f.{join_col}
          WHERE f.{filter_col} = $1 AND ($2::timestamptz IS NULL OR f.created_at < $2)
+           AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL AND NOT hidden_from($4, u.id, NULL)
          ORDER BY f.created_at DESC LIMIT $3"
     );
     let items = sqlx::query_as::<_, UserCard>(&sql)
         .bind(target.id)
         .bind(before)
         .bind(limit)
+        .bind(viewer)
         .fetch_all(&state.db)
         .await?;
 

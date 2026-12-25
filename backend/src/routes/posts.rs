@@ -133,8 +133,8 @@ const POST_SELECT: &str = "
     JOIN users u ON u.id = p.author_id
     LEFT JOIN communities c ON c.id = p.community_id
     LEFT JOIN games g ON g.id = c.game_id
-    WHERE p.deleted_at IS NULL AND u.banned_at IS NULL
-      AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id = $1 AND b.blocked_id = p.author_id)";
+    WHERE p.deleted_at IS NULL AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
+      AND NOT hidden_from($1, p.author_id, p.community_id)";
 
 fn page_of(rows: Vec<PostRow>) -> Page<PostView> {
     let next_cursor = if rows.len() as i64 == PAGE { rows.last().map(|r| rfc3339(r.created_at)) } else { None };
@@ -210,7 +210,7 @@ pub async fn get_community(
     .await?;
     let moderators = sqlx::query_as::<_, Author>(
         "SELECT u.username, u.display_name, u.avatar_url FROM community_members m JOIN users u ON u.id = m.user_id
-         WHERE m.community_id = $1 AND m.role IN ('moderator', 'admin') ORDER BY m.joined_at",
+         WHERE m.community_id = $1 AND m.role IN ('moderator', 'admin') AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL ORDER BY m.joined_at",
     )
     .bind(community_id)
     .fetch_all(&state.db)
@@ -364,6 +364,18 @@ pub async fn create_post(
         }
         None => None,
     };
+    let (recent,): (i64,) = sqlx::query_as("SELECT count(*) FROM posts WHERE author_id = $1 AND created_at > now() - interval '10 minutes'")
+        .bind(user.id)
+        .fetch_one(&state.db)
+        .await?;
+    if recent >= 10 {
+        return Err(AppError::bad("SLOW_DOWN", "That's a lot of posts. Take a short break and try again."));
+    }
+    // Claim the pictures first, so a bad one doesn't leave a half-made post behind.
+    let mut media = Vec::new();
+    for upload in &body.media_ids {
+        media.push(crate::routes::uploads::claim_media(&state, user.id, *upload).await?);
+    }
     let (id,): (Uuid,) = sqlx::query_as(
         "INSERT INTO posts (author_id, community_id, body, visibility) VALUES ($1, $2, $3, $4) RETURNING id",
     )
@@ -373,12 +385,12 @@ pub async fn create_post(
     .bind(&visibility)
     .fetch_one(&state.db)
     .await?;
-    for (i, media) in body.media_ids.iter().enumerate() {
-        let url = crate::routes::uploads::claim(&state, user.id, *media, "post").await?;
-        sqlx::query("INSERT INTO post_media (post_id, kind, url, position) VALUES ($1, 'image', $2, $3)")
+    for (i, (url, kind)) in media.into_iter().enumerate() {
+        sqlx::query("INSERT INTO post_media (post_id, kind, url, position) VALUES ($1, $4, $2, $3)")
             .bind(id)
             .bind(url)
             .bind(i as i16)
+            .bind(kind)
             .execute(&state.db)
             .await?;
     }
@@ -400,9 +412,26 @@ pub async fn delete_post(State(state): State<AppState>, user: CurrentUser, Path(
                 .bind(user.id)
                 .execute(&state.db)
                 .await?;
+            // Its pictures and clips are deleted by the upload clean-up a day later.
+            sqlx::query("UPDATE uploads SET used_at = NULL, created_at = now() WHERE url IN (SELECT url FROM post_media WHERE post_id = $1)")
+                .bind(id)
+                .execute(&state.db)
+                .await?;
             Ok(StatusCode::NO_CONTENT)
         }
     }
+}
+
+/// GET /posts/{id}: one post on its own page.
+pub async fn get_post(State(state): State<AppState>, MaybeUser(viewer): MaybeUser, Path(id): Path<Uuid>) -> AppResult<Json<PostView>> {
+    let viewer = viewer.map(|v| v.id).unwrap_or(Uuid::nil());
+    let row = sqlx::query_as::<_, PostRow>(&format!("{POST_SELECT} AND p.id = $2 AND can_see_post($1, $2)"))
+        .bind(viewer)
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(AppError::NotFound("Post not found"))?;
+    Ok(Json(row.into()))
 }
 
 /// POST /posts/{id}/like
@@ -410,7 +439,7 @@ pub async fn like(State(state): State<AppState>, user: CurrentUser, Path(id): Pa
     let mut tx = state.db.begin().await?;
     let added = sqlx::query(
         "INSERT INTO post_likes (post_id, user_id)
-         SELECT id, $2 FROM posts WHERE id = $1 AND deleted_at IS NULL
+         SELECT id, $2 FROM posts WHERE id = $1 AND can_see_post($2, $1)
          ON CONFLICT DO NOTHING",
     )
     .bind(id)
@@ -493,7 +522,8 @@ pub async fn comments(
                             WHERE p.id = c.post_id AND m.user_id = $2 AND m.role IN ('moderator', 'admin'))) AS can_delete
          FROM comments c JOIN users u ON u.id = c.author_id
          WHERE c.post_id = $1 AND c.deleted_at IS NULL AND u.banned_at IS NULL
-           AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id = $2 AND b.blocked_id = c.author_id)
+           AND u.deletion_requested_at IS NULL AND can_see_post($2, $1)
+           AND NOT hidden_from($2, c.author_id, (SELECT community_id FROM posts WHERE id = $1))
          ORDER BY c.created_at LIMIT 200",
     )
     .bind(id)
@@ -532,12 +562,32 @@ pub async fn add_comment(
         return Err(AppError::bad("INVALID_COMMENT", "Comments are 1–2,000 characters"));
     }
     let mut tx = state.db.begin().await?;
-    let exists: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM posts WHERE id = $1 AND deleted_at IS NULL")
+    let exists: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM posts WHERE id = $1 AND can_see_post($2, $1)")
         .bind(id)
+        .bind(user.id)
         .fetch_optional(&mut *tx)
         .await?;
     if exists.is_none() {
         return Err(AppError::NotFound("Post not found"));
+    }
+    let (banned, bad_parent, recent): (bool, bool, i64) = sqlx::query_as(
+        "SELECT COALESCE(is_community_banned((SELECT community_id FROM posts WHERE id = $1), $2), false),
+                ($3::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM comments WHERE id = $3 AND post_id = $1)),
+                (SELECT count(*) FROM comments WHERE author_id = $2 AND created_at > now() - interval '1 minute')",
+    )
+    .bind(id)
+    .bind(user.id)
+    .bind(body.parent_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if banned {
+        return Err(AppError::bad("BANNED", "You're banned from this community"));
+    }
+    if bad_parent {
+        return Err(AppError::NotFound("Comment not found"));
+    }
+    if recent >= 10 {
+        return Err(AppError::bad("SLOW_DOWN", "You're commenting too fast"));
     }
     let (cid, created_at): (Uuid, OffsetDateTime) = sqlx::query_as(
         "INSERT INTO comments (post_id, author_id, parent_id, body) VALUES ($1, $2, $3, $4) RETURNING id, created_at",
@@ -585,6 +635,7 @@ struct ChatRow {
 /// GET /communities/{slug}/chat?before= : the last 50 messages, oldest first.
 pub async fn chat_history(
     State(state): State<AppState>,
+    MaybeUser(viewer): MaybeUser,
     Path(slug): Path<String>,
     Query(params): Query<ChatParams>,
 ) -> AppResult<Json<Vec<ChatMessage>>> {
@@ -593,12 +644,14 @@ pub async fn chat_history(
     let mut rows = sqlx::query_as::<_, ChatRow>(
         "SELECT m.id, u.username, u.display_name, u.avatar_url, m.body, m.created_at
          FROM community_chat_messages m JOIN users u ON u.id = m.sender_id
-         WHERE m.community_id = $1 AND m.deleted_by IS NULL AND u.banned_at IS NULL
+         WHERE m.community_id = $1 AND m.deleted_by IS NULL AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = $3 AND b.blocked_id = m.sender_id)
            AND ($2::timestamptz IS NULL OR m.created_at < $2)
          ORDER BY m.created_at DESC LIMIT 50",
     )
     .bind(community_id)
     .bind(before)
+    .bind(viewer.map(|v| v.id).unwrap_or(Uuid::nil()))
     .fetch_all(&state.db)
     .await?;
     rows.reverse();
@@ -673,6 +726,8 @@ pub async fn chat_socket(
 ) -> AppResult<Response> {
     let (community_id, _) = community_by_slug(&state, &slug).await?;
     let rx = state.chat.subscribe(community_id);
+    // Watchers only listen, so anything bigger than a ping is refused.
+    let ws = ws.max_message_size(1024);
     Ok(ws.on_upgrade(move |socket| relay(socket, rx)))
 }
 

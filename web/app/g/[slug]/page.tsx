@@ -14,7 +14,7 @@ import {
   platformName,
   timeAgo,
   wsUrl,
-  uploadPicture,
+  uploadPicture, isVideo, type Author,
   type Uploaded,
   type GameLog,
   type ReviewsPage,
@@ -255,7 +255,7 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
     setUploading(true);
     try {
       for (const f of Array.from(files).slice(0, 4 - pics.length)) {
-        const up = await uploadPicture(f, "post");
+        const up = await uploadPicture(f, f.type.startsWith("video/") ? "clip" : "post");
         setPics((p) => [...p, up]);
       }
     } catch (err) {
@@ -319,7 +319,7 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
               {pics.map((p) => (
                 <div key={p.id} className="thumb">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.url} alt="" />
+                  {isVideo(p.url) ? <video src={p.url} muted preload="metadata" /> : <img src={p.url} alt="" />}
                   <button type="button" aria-label="Remove picture" onClick={() => setPics(pics.filter((x) => x.id !== p.id))}>
                     ✕
                   </button>
@@ -333,10 +333,10 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
                 className="link-btn"
                 style={{ cursor: pics.length >= 4 ? "not-allowed" : "pointer", opacity: pics.length >= 4 ? 0.5 : 1 }}
               >
-                {uploading ? "Uploading…" : "Add pictures"}
+                {uploading ? "Uploading…" : "Add pictures or a clip"}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
                   multiple
                   hidden
                   disabled={pics.length >= 4 || uploading}
@@ -387,6 +387,9 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
     let socket: WebSocket | null = null;
     let closed = false;
     let retry: ReturnType<typeof setTimeout>;
+    // Live messages go to everyone at once, so people you blocked are filtered out here.
+    const blocked = new Set<string>();
+    api<Author[]>("/me/blocks").then((l) => l.forEach((p) => blocked.add(p.username))).catch(() => {});
 
     api<ChatMessage[]>(`/communities/${slug}/chat`).then(setMessages);
 
@@ -396,6 +399,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
       socket.onopen = () => setStatus("live");
       socket.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ChatMessage;
+        if (blocked.has(msg.sender.username)) return;
         if (msg.deleted) {
           setMessages((m) => m.filter((x) => x.id !== msg.id)); // a moderator removed it
           return;

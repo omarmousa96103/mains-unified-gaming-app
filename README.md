@@ -13,7 +13,8 @@ You need three things installed:
 
 1. **Rust**: https://rustup.rs (one command; gives you `cargo`)
 2. **Docker Desktop**: to run the database. Or install Postgres 16 directly.
-3. **Node.js 22**: for the website later.
+3. **Node.js 22**: for the website.
+4. **ffmpeg**: only for video clips in posts (everything else works without it).
 
 Then:
 
@@ -36,7 +37,8 @@ psql postgres://mains:mains@localhost:5432/mains -f seeds/dev_games.sql
 
 Check it works: open http://localhost:8080/api/v1/health → `{"status":"ok"}`
 
-Run the tests: `cargo test`
+Run the tests: `cargo test` (needs the database running, ffmpeg, and `DATABASE_URL` set as in `.env`; each test makes its own temporary database).
+GitHub also runs them on every push, see `.github/workflows/tests.yml`.
 
 ### Run the website
 
@@ -77,15 +79,16 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Profiles | `GET /users/{username}`, `PATCH /me`, `POST /me/onboarding/complete` |
 | Follows | `POST/DELETE /users/{username}/follow`, `GET /users/{username}/followers`, `/following` |
 | Communities | `GET /me/communities`, `POST/DELETE /communities/{slug}/membership`, `GET /communities/{slug}` |
-| Posts | `GET /feed`, `GET /communities/{slug}/posts`, `POST /posts`, `DELETE /posts/{id}`, likes, comments |
+| Posts | `GET /feed`, `GET /communities/{slug}/posts`, `POST /posts`, `GET/DELETE /posts/{id}`, likes, comments |
 | Live chat | `GET/POST /communities/{slug}/chat`, WebSocket `/communities/{slug}/chat/ws` |
 | Linked accounts | `GET /me/links`, Steam sign-in (`/links/steam/start`), sync now, show/hide, disconnect |
 | Notifications | `GET /notifications`, `POST /notifications/read`, `GET /me/unread` |
 | Direct messages | `GET/POST /conversations`, `GET/POST /conversations/{id}/messages`, `POST /conversations/{id}/read` |
 | Account | `DELETE /me` (needs password; 30-day grace, logging in cancels) |
 | Moderation | `POST /communities/{slug}/mod-application`, `POST /reports`, `GET /moderation/reports`, `POST /moderation/reports/{id}/resolve`, community bans, `DELETE /comments/{id}`, `DELETE /chat/{id}` |
-| Admin | `GET /admin/mod-applications`, `POST /admin/mod-applications/{id}/decide`, remove moderators, site bans |
-| Pictures | `POST /uploads` (avatar, banner, post, poster), `PUT /me/avatar`, `PUT /me/banner`, `PUT /me/top4/{position}/poster` |
+| Admin | `GET /admin/mod-applications`, `POST /admin/mod-applications/{id}/decide`, `GET /admin/moderators`, `GET /admin/bans`, remove moderators, ban and lift bans |
+| Blocking | `POST/DELETE /users/{username}/block`, `GET /me/blocks` |
+| Pictures and clips | `POST /uploads` (avatar, banner, post, poster, clip), `PUT /me/avatar`, `PUT /me/banner`, `PUT /me/top4/{position}/poster` |
 | Email | `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Discover | `GET /users/search?q=`, `GET /communities/popular`, `GET /activity` |
 | Game logs & reviews | `POST /games/{slug}/logs`, `GET /games/{slug}/reviews`, `PATCH/DELETE /logs/{id}`, `POST/DELETE /logs/{id}/like`, `GET /users/{username}/logs` |
@@ -93,7 +96,7 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Competitive | `POST /me/competitive`, `DELETE /me/competitive/{game}`, `GET /users/{username}/competitive` |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
-Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.
+Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), a single post (`/p/{id}`), Premium (`/premium`), moderation (`/moderation`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.
 
 ## Optional keys
 

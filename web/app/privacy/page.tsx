@@ -39,13 +39,13 @@ export default function Privacy() {
       </table>
       <p>
         Pictures you upload are re-saved by our server, which removes hidden information such as the GPS location phones add to
-        photos. We don&apos;t use advertising or tracking cookies.
+        photos. Video clips are converted the same way. We don&apos;t use advertising or tracking cookies.
       </p>
 
       <h2>Who can see what</h2>
       <ul>
         <li><strong>Everyone:</strong> your username, display name, profile picture and banner, bio, Top 4, badges, joined date, public posts, reviews and diary.</li>
-        <li><strong>Only if you choose:</strong> your gamertags (off by default), gender, and your gaming activity (everyone, followers, friends or nobody).</li>
+        <li><strong>Only if you choose:</strong> your gamertags (off by default), gender, and your gaming activity, including whether you&apos;re online on a linked platform and what you&apos;re playing (everyone, followers, friends or nobody).</li>
         <li><strong>Never:</strong> your email, date of birth, password, or platform tokens.</li>
         <li><strong>Moderators</strong> see reports about their community and the reported content. When someone applies to moderate, the admin reviews their public posts and chat only.</li>
       </ul>

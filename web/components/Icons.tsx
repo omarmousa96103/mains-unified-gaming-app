@@ -13,6 +13,7 @@ export const GearIcon = () => (<svg {...base} aria-hidden="true"><circle cx="12"
 const small = { ...base, width: 17, height: 17 };
 export const HeartIcon = () => (<svg {...small} aria-hidden="true"><path d="M12 20.5S3.5 15.6 3.5 9.4A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.1-8.5 11.1Z" /></svg>);
 export const CommentIcon = () => (<svg {...small} aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z" /></svg>);
+export const SendIcon = () => (<svg {...small} aria-hidden="true"><path d="M21 3 10 14" /><path d="M21 3l-6.5 18-4.5-7-7-4.5Z" /></svg>);
 export const ReplayIcon = () => (<svg {...small} width={14} height={14} role="img" aria-label="Replay"><path d="M20 11a8 8 0 1 0-2 6" /><path d="M20 4v7h-7" /></svg>);
 export const ReviewIcon = () => (<svg {...small} width={14} height={14} role="img" aria-label="Has a review"><path d="M4 6h16M4 12h16M4 18h10" /></svg>);
 export const DotsIcon = () => (<svg {...small} width={20} height={20} aria-hidden="true" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>);

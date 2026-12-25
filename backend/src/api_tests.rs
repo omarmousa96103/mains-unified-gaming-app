@@ -1,0 +1,519 @@
+//! Tests of the whole API: real requests, real Postgres. Every test gets its own empty database
+//! (made by sqlx from `migrations/`), so they need DATABASE_URL and a role that may create databases.
+
+use axum::{
+    body::Body,
+    http::{header, Request, StatusCode},
+    Router,
+};
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::{config::Config, mailer::Mailer, platform_stats, presence, routes, storage::Storage, AppState};
+
+const SITE: &str = "http://localhost:3000";
+
+struct App {
+    router: Router,
+    state: AppState,
+    db: PgPool,
+}
+
+struct Player {
+    name: String,
+    cookie: String,
+}
+
+impl App {
+    async fn new(db: PgPool) -> Self {
+        let dir = std::env::temp_dir().join(format!("mains-test-{}", Uuid::new_v4()));
+        let config = Config {
+            database_url: String::new(),
+            bind_addr: String::new(),
+            web_origin: SITE.into(),
+            cookie_secure: false,
+            cookie_same_site_none: false,
+            public_api_url: "http://localhost:8080".into(),
+            trust_proxy: true,
+            igdb_client_id: None,
+            igdb_client_secret: None,
+            steam_api_key: None,
+            r2: None,
+            upload_dir: dir.to_string_lossy().into(),
+            resend_api_key: None,
+            email_from: "Mains <test@example.com>".into(),
+            token_encryption_key: None,
+            psn_service_npsso: None,
+            openxbl_api_key: None,
+            faceit_api_key: None,
+            fortnite_api_key: None,
+            apex_api_key: None,
+        };
+        sqlx::raw_sql(include_str!("../seeds/dev_games.sql")).execute(&db).await.expect("sample games");
+        let state = AppState {
+            db: db.clone(),
+            storage: std::sync::Arc::new(Storage::from_config(&config)),
+            mailer: std::sync::Arc::new(Mailer::new(None, config.email_from.clone())),
+            config: std::sync::Arc::new(config),
+            chat: Default::default(),
+            limiter: Default::default(),
+        };
+        App { router: routes::router(state.clone()), state, db }
+    }
+
+    async fn send(&self, req: Request<Body>) -> (StatusCode, Value, Option<String>) {
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let cookie = res.headers().get(header::SET_COOKIE).map(|c| c.to_str().unwrap().split(';').next().unwrap().to_string());
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null), cookie)
+    }
+
+    async fn call(&self, who: Option<&Player>, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(format!("/api/v1{path}")).header(header::ORIGIN, SITE);
+        if let Some(p) = who {
+            req = req.header(header::COOKIE, &p.cookie);
+        }
+        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
+        let (s, v, _) = self.send(req.header(header::CONTENT_TYPE, "application/json").body(body).unwrap()).await;
+        (s, v)
+    }
+    async fn get(&self, who: &Player, path: &str) -> Value {
+        let (s, v) = self.call(Some(who), "GET", path, Value::Null).await;
+        assert!(s.is_success(), "GET {path}: {s} {v}");
+        v
+    }
+    /// A change that must work.
+    async fn ok(&self, who: &Player, method: &str, path: &str, body: Value) -> Value {
+        let (s, v) = self.call(Some(who), method, path, body).await;
+        assert!(s.is_success(), "{method} {path}: {s} {v}");
+        v
+    }
+    /// A change that must be refused. Returns the error code.
+    async fn no(&self, who: &Player, method: &str, path: &str, body: Value) -> String {
+        let (s, v) = self.call(Some(who), method, path, body).await;
+        assert!(s.is_client_error(), "{method} {path} should be refused, got {s} {v}");
+        v["error"]["code"].as_str().unwrap_or_default().to_string()
+    }
+
+    async fn player(&self, name: &str) -> Player {
+        self.player_born(name, "1995-05-05").await
+    }
+    async fn player_born(&self, name: &str, birth: &str) -> Player {
+        let body = json!({"email": format!("{name}@example.com"), "password": "correct horse", "username": name, "display_name": name, "birth_date": birth});
+        let req = Request::post("/api/v1/auth/register").header(header::CONTENT_TYPE, "application/json").body(Body::from(body.to_string())).unwrap();
+        let (s, v, cookie) = self.send(req).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        Player { name: name.into(), cookie: cookie.unwrap() }
+    }
+    async fn admin(&self, name: &str) -> Player {
+        let p = self.player(name).await;
+        self.sql(&format!("UPDATE users SET is_admin = true WHERE username = '{name}'")).await;
+        p
+    }
+    async fn friends(&self, a: &Player, b: &Player) {
+        self.ok(a, "POST", &format!("/users/{}/follow", b.name), Value::Null).await;
+        self.ok(b, "POST", &format!("/users/{}/follow", a.name), Value::Null).await;
+    }
+    async fn join(&self, p: &Player) {
+        self.ok(p, "POST", "/communities/elden-ring/membership", Value::Null).await;
+    }
+    async fn post(&self, p: &Player, body: Value) -> String {
+        self.ok(p, "POST", "/posts", body).await["id"].as_str().unwrap().to_string()
+    }
+    async fn sql(&self, q: &str) {
+        sqlx::raw_sql(q).execute(&self.db).await.unwrap();
+    }
+    async fn id(&self, q: &str) -> Uuid {
+        sqlx::query_scalar(q).fetch_one(&self.db).await.unwrap()
+    }
+    async fn count(&self, q: &str) -> i64 {
+        sqlx::query_scalar(q).fetch_one(&self.db).await.unwrap()
+    }
+    async fn upload(&self, p: &Player, purpose: &str, file: &[u8]) -> (StatusCode, Value) {
+        let mut body = format!("--X\r\nContent-Disposition: form-data; name=\"purpose\"\r\n\r\n{purpose}\r\n--X\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f\"\r\n\r\n").into_bytes();
+        body.extend_from_slice(file);
+        body.extend_from_slice(b"\r\n--X--\r\n");
+        let req = Request::post("/api/v1/uploads").header(header::COOKIE, &p.cookie).header(header::CONTENT_TYPE, "multipart/form-data; boundary=X").body(Body::from(body)).unwrap();
+        let (s, v, _) = self.send(req).await;
+        (s, v)
+    }
+    async fn kinds(&self, p: &Player) -> Vec<String> {
+        self.get(p, "/notifications").await.as_array().unwrap().iter().map(|n| n["kind"].as_str().unwrap().to_string()).collect()
+    }
+}
+
+fn picture() -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(640, 480, image::Rgb([200, 80, 40])).write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    out.into_inner()
+}
+
+// ---------- Accounts ----------
+
+#[sqlx::test]
+async fn signing_up_and_in(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    assert_eq!(app.get(&sam, "/me").await["username"], "sam");
+    let child = json!({"email":"kid@example.com","password":"correct horse","username":"kid","birth_date":"2020-01-01"});
+    let (_, v) = app.call(None, "POST", "/auth/register", child).await;
+    assert_eq!(v["error"]["code"], "TOO_YOUNG");
+
+    let login = |pw: &str| json!({"email":"sam@example.com","password":pw});
+    for _ in 0..10 {
+        assert_eq!(app.call(None, "POST", "/auth/login", login("wrong")).await.1["error"]["code"], "WRONG_CREDENTIALS");
+    }
+    assert_eq!(app.call(None, "POST", "/auth/login", login("correct horse")).await.1["error"]["code"], "TOO_MANY_ATTEMPTS");
+    // An unknown email gets the same answer as a wrong password.
+    assert_eq!(app.call(None, "POST", "/auth/login", json!({"email":"x@example.com","password":"y"})).await.1["error"]["code"], "WRONG_CREDENTIALS");
+
+    app.ok(&sam, "POST", "/auth/logout", Value::Null).await;
+    assert_eq!(app.call(Some(&sam), "GET", "/me", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn password_reset_works_once_and_signs_out(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    // Hash of "token".
+    app.sql("INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at) SELECT '3c469e9d6c5875d37a43f353d4f88e61fcf812c66eee3457465a40b0da4153e0', id, 'reset', now() + interval '1 hour' FROM users").await;
+    let reset = |pw: &str| json!({"token":"token","password":pw});
+    assert_eq!(app.call(None, "POST", "/auth/reset-password", reset("short")).await.1["error"]["code"], "WEAK_PASSWORD");
+    assert!(app.call(None, "POST", "/auth/reset-password", reset("brand new one")).await.0.is_success(), "a too-short password must not use up the link");
+    assert_eq!(app.call(None, "POST", "/auth/reset-password", reset("another one")).await.1["error"]["code"], "INVALID_LINK");
+    assert_eq!(app.call(Some(&sam), "GET", "/me", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    assert!(app.call(None, "POST", "/auth/login", json!({"email":"sam@example.com","password":"brand new one"})).await.0.is_success());
+}
+
+#[sqlx::test]
+async fn sign_in_is_limited_per_address_and_other_sites_are_refused(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    let attempt = |n: usize| {
+        Request::post("/api/v1/auth/login")
+            .header("x-forwarded-for", "6.6.6.6, 203.0.113.7")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({"email": format!("guess{n}@example.com"), "password":"x"}).to_string()))
+            .unwrap()
+    };
+    for n in 0..40 {
+        assert_eq!(app.send(attempt(n)).await.1["error"]["code"], "WRONG_CREDENTIALS");
+    }
+    assert_eq!(app.send(attempt(41)).await.1["error"]["code"], "TOO_MANY_ATTEMPTS");
+
+    let evil = Request::post("/api/v1/auth/logout").header(header::ORIGIN, "https://evil.example").header(header::COOKIE, &sam.cookie).body(Body::empty()).unwrap();
+    assert_eq!(app.send(evil).await.0, StatusCode::FORBIDDEN);
+    app.get(&sam, "/me").await;
+}
+
+#[sqlx::test]
+async fn deleting_an_account_hides_then_erases_everything(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai) = (app.player("sam").await, app.player("kai").await);
+    app.join(&sam).await;
+    let post = app.post(&sam, json!({"community_slug":"elden-ring","body":"bye"})).await;
+    let up = app.upload(&sam, "avatar", &picture()).await.1;
+    app.ok(&sam, "PUT", "/me/avatar", json!({"upload_id": up["id"]})).await;
+    let file = std::path::Path::new(&app.state.config.upload_dir).join(up["url"].as_str().unwrap().split("/media/").nth(1).unwrap());
+    assert!(file.exists());
+
+    assert_eq!(app.no(&sam, "DELETE", "/me", json!({"password":"nope"})).await, "WRONG_CREDENTIALS");
+    app.ok(&sam, "DELETE", "/me", json!({"password":"correct horse"})).await;
+    app.no(&kai, "GET", "/users/sam", Value::Null).await;
+    app.no(&kai, "GET", &format!("/posts/{post}"), Value::Null).await;
+    assert!(app.get(&kai, "/communities/elden-ring/posts").await["items"].as_array().unwrap().is_empty(), "posts hide right away");
+
+    assert_eq!(routes::erase_deleted_accounts(&app.state).await.unwrap(), 0, "30 days first");
+    app.sql("UPDATE users SET deletion_requested_at = now() - interval '31 days' WHERE username = 'sam'").await;
+    assert_eq!(routes::erase_deleted_accounts(&app.state).await.unwrap(), 1);
+    assert!(!file.exists(), "uploaded files are erased too");
+    assert_eq!(app.count("SELECT count(*) FROM posts").await, 0);
+}
+
+// ---------- Social ----------
+
+#[sqlx::test]
+async fn top_four_joins_communities(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    let games = app.get(&sam, "/games/search?q=&limit=5").await;
+    let slot = |i: usize| json!({"position": i + 1, "game_id": games[i]["id"]});
+    let r = app.ok(&sam, "PUT", "/me/top4", json!([slot(0), slot(1), slot(2), slot(3)])).await;
+    assert_eq!(r["joined_communities"].as_array().unwrap().len(), 4);
+    // Dropping a game keeps its community.
+    app.ok(&sam, "PUT", "/me/top4", json!([slot(0)])).await;
+    assert_eq!(app.get(&sam, "/me/communities").await.as_array().unwrap().len(), 4);
+    app.no(&sam, "PUT", "/me/top4", json!([slot(0), {"position": 1, "game_id": games[1]["id"]}])).await;
+}
+
+#[sqlx::test]
+async fn young_players_only_get_messages_from_friends(db: PgPool) {
+    let app = App::new(db).await;
+    let year = time::OffsetDateTime::now_utc().year() - 15;
+    let (teen, adult) = (app.player_born("teen", &format!("{year}-01-01")).await, app.player("adult").await);
+    assert_eq!(app.no(&teen, "PATCH", "/me", json!({"dm_privacy":"everyone"})).await, "MINOR_SAFETY");
+    app.ok(&adult, "POST", "/users/teen/follow", Value::Null).await;
+    assert_eq!(app.no(&adult, "POST", "/conversations", json!({"username":"teen"})).await, "CANT_MESSAGE");
+    app.ok(&teen, "POST", "/users/adult/follow", Value::Null).await;
+    let c = app.ok(&adult, "POST", "/conversations", json!({"username":"teen"})).await["id"].as_str().unwrap().to_string();
+    app.ok(&adult, "POST", &format!("/conversations/{c}/messages"), json!({"body":"gg"})).await;
+    // The rule is checked on every message, not only the first.
+    app.ok(&teen, "DELETE", "/users/adult/follow", Value::Null).await;
+    assert_eq!(app.no(&adult, "POST", &format!("/conversations/{c}/messages"), json!({"body":"hey"})).await, "CANT_MESSAGE");
+    // Nobody else can read it.
+    let other = app.player("other").await;
+    app.no(&other, "GET", &format!("/conversations/{c}/messages"), Value::Null).await;
+    // Date of birth never leaves the server.
+    assert!(!app.get(&adult, "/users/teen").await.to_string().contains(&year.to_string()));
+}
+
+#[sqlx::test]
+async fn blocking_works_both_ways(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, troll) = (app.player("sam").await, app.player("troll").await);
+    app.friends(&sam, &troll).await;
+    app.join(&sam).await;
+    app.join(&troll).await;
+    let mine = app.post(&sam, json!({"community_slug":"elden-ring","body":"my post"})).await;
+    let theirs = app.post(&troll, json!({"community_slug":"elden-ring","body":"troll post"})).await;
+    app.ok(&troll, "POST", &format!("/posts/{mine}/comments"), json!({"body":"rude"})).await;
+    app.ok(&troll, "POST", "/communities/elden-ring/chat", json!({"body":"rude chat"})).await;
+    app.ok(&troll, "POST", "/games/elden-ring/logs", json!({"playthrough":"first","review":"troll review"})).await;
+    let c = app.ok(&troll, "POST", "/conversations", json!({"username":"sam"})).await["id"].as_str().unwrap().to_string();
+    app.ok(&troll, "POST", &format!("/conversations/{c}/messages"), json!({"body":"hi"})).await;
+
+    assert_eq!(app.no(&sam, "POST", "/users/sam/block", Value::Null).await, "CANT_BLOCK_SELF");
+    app.ok(&sam, "POST", "/users/troll/block", Value::Null).await;
+
+    for path in ["/communities/elden-ring/posts", "/communities/elden-ring/chat", "/games/elden-ring/reviews", "/conversations", "/notifications"] {
+        let seen = app.get(&sam, path).await.to_string();
+        assert!(!seen.contains("troll") && !seen.contains("rude"), "{path} still shows them: {seen}");
+    }
+    assert!(!app.get(&sam, &format!("/posts/{mine}/comments")).await.to_string().contains("rude"));
+    assert_eq!(app.get(&sam, "/me/unread").await["messages"], 0);
+    // And the other way round.
+    app.no(&troll, "GET", "/users/sam", Value::Null).await;
+    app.no(&troll, "GET", &format!("/posts/{mine}"), Value::Null).await;
+    app.no(&troll, "POST", &format!("/posts/{mine}/comments"), json!({"body":"again"})).await;
+    app.ok(&troll, "POST", &format!("/posts/{mine}/like"), Value::Null).await;
+    assert_eq!(app.count("SELECT count(*) FROM post_likes").await, 0);
+    assert_eq!(app.no(&troll, "POST", "/users/sam/follow", Value::Null).await, "BLOCKED");
+    assert_eq!(app.no(&troll, "POST", &format!("/conversations/{c}/messages"), json!({"body":"hi"})).await, "CANT_MESSAGE");
+    assert_eq!(app.count("SELECT count(*) FROM follows").await, 0);
+
+    // A moderator still sees posts by someone who blocked them.
+    app.ok(&troll, "POST", "/users/sam/block", Value::Null).await;
+    app.ok(&sam, "DELETE", "/users/troll/block", Value::Null).await;
+    app.no(&sam, "GET", &format!("/posts/{theirs}"), Value::Null).await;
+    app.sql("UPDATE community_members SET role = 'moderator' WHERE user_id = (SELECT id FROM users WHERE username = 'sam')").await;
+    app.get(&sam, &format!("/posts/{theirs}")).await;
+}
+
+#[sqlx::test]
+async fn followers_only_posts_stay_private(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, fan, stranger) = (app.player("sam").await, app.player("fan").await, app.player("stranger").await);
+    app.ok(&fan, "POST", "/users/sam/follow", Value::Null).await;
+    let p = app.post(&sam, json!({"body":"just for followers","visibility":"followers"})).await;
+    app.get(&fan, &format!("/posts/{p}")).await;
+    app.ok(&fan, "POST", &format!("/posts/{p}/comments"), json!({"body":"nice"})).await;
+    app.no(&stranger, "GET", &format!("/posts/{p}"), Value::Null).await;
+    app.no(&stranger, "POST", &format!("/posts/{p}/comments"), json!({"body":"hm"})).await;
+    assert_eq!(app.get(&stranger, &format!("/posts/{p}/comments")).await, json!([]));
+
+    // Shared in a message, it only shows to people who may see it.
+    app.friends(&stranger, &sam).await;
+    app.ok(&stranger, "DELETE", "/users/sam/follow", Value::Null).await;
+    app.ok(&fan, "PATCH", "/me", json!({"dm_privacy":"everyone"})).await;
+    app.ok(&stranger, "PATCH", "/me", json!({"dm_privacy":"everyone"})).await;
+    let c = app.ok(&fan, "POST", "/conversations", json!({"username":"stranger"})).await["id"].as_str().unwrap().to_string();
+    let sent = app.ok(&fan, "POST", &format!("/conversations/{c}/messages"), json!({"shared_post_id": p})).await;
+    assert_eq!(sent["shared"]["body"], "just for followers");
+    assert_eq!(app.get(&stranger, &format!("/conversations/{c}/messages")).await[0]["shared"], json!({"gone": true}));
+    assert_eq!(app.get(&stranger, "/conversations").await[0]["last_message"], "Sent a post");
+    app.no(&stranger, "POST", &format!("/conversations/{c}/messages"), json!({"shared_post_id": p})).await;
+    app.no(&fan, "POST", &format!("/conversations/{c}/messages"), json!({"body":" "})).await;
+}
+
+#[sqlx::test]
+async fn follower_lists(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, a, b) = (app.player("sam").await, app.player("aaa").await, app.player("bbb").await);
+    app.ok(&a, "POST", "/users/sam/follow", Value::Null).await;
+    app.ok(&b, "POST", "/users/sam/follow", Value::Null).await;
+    let first = app.get(&sam, "/users/sam/followers?limit=1").await;
+    assert_eq!(first["items"][0]["username"], "bbb");
+    let next = app.get(&sam, &format!("/users/sam/followers?limit=1&cursor={}", first["next_cursor"].as_str().unwrap())).await;
+    assert_eq!(next["items"][0]["username"], "aaa");
+    assert_eq!(app.get(&a, "/users/aaa/following").await["items"][0]["username"], "sam");
+    app.sql("UPDATE users SET banned_at = now() WHERE username = 'bbb'").await;
+    assert_eq!(app.get(&sam, "/users/sam/followers").await["items"].as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn reviews_and_diary(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai) = (app.player("sam").await, app.player("kai").await);
+    let l = app.ok(&sam, "POST", "/games/elden-ring/logs", json!({"playthrough":"first","rating":9,"review":"The ending...","spoilers":true})).await;
+    app.ok(&sam, "POST", "/games/elden-ring/logs", json!({"playthrough":"replay","rating":10})).await;
+    let r = app.get(&kai, "/games/elden-ring/reviews").await;
+    assert_eq!((r["average"].as_f64(), r["logs"].as_i64(), r["items"][0]["spoilers"].as_bool()), (Some(4.75), Some(2), Some(true)));
+    let id = l["id"].as_str().unwrap();
+    app.no(&kai, "DELETE", &format!("/logs/{id}"), Value::Null).await;
+    app.no(&kai, "PATCH", &format!("/logs/{id}"), json!({"playthrough":"first"})).await;
+    assert_eq!(app.get(&kai, "/users/sam/logs").await["total"], 2);
+}
+
+// ---------- Moderation ----------
+
+#[sqlx::test]
+async fn moderation_from_application_to_ban(db: PgPool) {
+    let app = App::new(db).await;
+    let (boss, mia, bad) = (app.admin("boss").await, app.player("mia").await, app.player("bad").await);
+    app.join(&mia).await;
+    app.join(&bad).await;
+    let letter = "I have played this for years and want to keep the chat friendly and free of spam.";
+    app.ok(&mia, "POST", "/communities/elden-ring/mod-application", json!({"cover_letter": letter})).await;
+    app.no(&mia, "GET", "/admin/mod-applications", Value::Null).await;
+    let a = app.get(&boss, "/admin/mod-applications").await[0]["id"].as_str().unwrap().to_string();
+    app.ok(&boss, "POST", &format!("/admin/mod-applications/{a}/decide"), json!({"approve":true,"note":"Welcome aboard"})).await;
+    let n = app.get(&mia, "/notifications").await;
+    assert_eq!((n[0]["kind"].as_str(), n[0]["data"]["note"].as_str(), n[0]["data"]["game_title"].as_str()), (Some("mod_approved"), Some("Welcome aboard"), Some("Elden Ring")));
+    assert_eq!(app.get(&mia, "/me").await["is_premium"], true);
+
+    let p = app.post(&bad, json!({"community_slug":"elden-ring","body":"cheap runes"})).await;
+    let other = app.post(&mia, json!({"community_slug":"elden-ring","body":"rules"})).await;
+    app.ok(&boss, "POST", "/reports", json!({"target_type":"post","target_id":p,"reason":"spam"})).await;
+    let r = app.get(&mia, "/moderation/reports").await[0]["id"].as_str().unwrap().to_string();
+    app.no(&bad, "POST", &format!("/moderation/reports/{r}/resolve"), json!({"action":"dismiss"})).await;
+    app.no(&mia, "POST", &format!("/moderation/reports/{r}/resolve"), json!({"action":"ban_site"})).await;
+    app.ok(&mia, "POST", &format!("/moderation/reports/{r}/resolve"), json!({"action":"ban_community","days":7})).await;
+    app.no(&boss, "GET", &format!("/posts/{p}"), Value::Null).await;
+    assert_eq!(app.no(&bad, "POST", "/communities/elden-ring/membership", Value::Null).await, "BANNED");
+    assert_eq!(app.no(&bad, "POST", &format!("/posts/{other}/comments"), json!({"body":"still here"})).await, "BANNED");
+
+    // The admin's lists, removing a moderator, and lifting a site-wide ban.
+    app.no(&mia, "GET", "/admin/moderators", Value::Null).await;
+    assert_eq!(app.get(&boss, "/admin/moderators").await[0]["user"]["username"], "mia");
+    app.ok(&boss, "DELETE", "/admin/communities/elden-ring/moderators/mia", Value::Null).await;
+    app.no(&boss, "DELETE", "/admin/communities/elden-ring/moderators/mia", Value::Null).await;
+    assert_eq!(app.get(&mia, "/me").await["is_premium"], false);
+    assert!(app.kinds(&mia).await.contains(&"mod_removed".to_string()));
+    app.no(&mia, "POST", "/admin/users/bad/ban", json!({})).await;
+    app.ok(&boss, "POST", "/admin/users/bad/ban", json!({"reason":"scams"})).await;
+    assert_eq!(app.call(Some(&bad), "GET", "/me", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(app.get(&boss, "/admin/bans").await[0]["reason"], "scams");
+    app.ok(&boss, "DELETE", "/admin/users/bad/ban", Value::Null).await;
+    assert!(app.call(None, "POST", "/auth/login", json!({"email":"bad@example.com","password":"correct horse"})).await.0.is_success());
+}
+
+// ---------- Platforms and ladders ----------
+
+async fn link(app: &App, p: &Player, external: &str) -> (Uuid, Uuid) {
+    app.sql(&format!(
+        "INSERT INTO platform_accounts (user_id, platform, external_id, link_method) SELECT id, 'steam', '{external}', 'openid' FROM users WHERE username = '{}'
+         ON CONFLICT (user_id, platform) DO UPDATE SET external_id = EXCLUDED.external_id, last_synced_at = NULL", p.name)).await;
+    (app.id(&format!("SELECT a.id FROM platform_accounts a JOIN users u ON u.id = a.user_id WHERE u.username = '{}'", p.name)).await,
+     app.id(&format!("SELECT id FROM users WHERE username = '{}'", p.name)).await)
+}
+
+async fn sync(app: &App, (account, user): (Uuid, Uuid), elapsed: Option<i64>, minutes: i32, trophies: i32) {
+    let game_id = app.id("SELECT id FROM games WHERE slug = 'elden-ring'").await;
+    let stat = platform_stats::Stat { game_id, minutes: Some(minutes), trophies: Some((trophies, 42)), last_played: None };
+    platform_stats::record(&app.db, account, user, "steam", elapsed, &stat).await.unwrap();
+}
+
+#[sqlx::test]
+async fn ladders_count_only_new_verified_play(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    let acc = link(&app, &sam, "1").await;
+    let ladder = |metric: &'static str| format!("/ladders/elden-ring?platform=steam&period=month&metric={metric}");
+    sync(&app, acc, None, 9000, 20).await;
+    assert_eq!(app.get(&sam, &ladder("hours")).await["entries"], json!([]), "lifetime hours aren't this month's");
+    assert_eq!(app.get(&sam, &ladder("trophies")).await["entries"], json!([]));
+    sync(&app, acc, Some(60), 9050, 23).await;
+    assert_eq!(app.get(&sam, &ladder("hours")).await["entries"][0]["value"], 50);
+    assert_eq!(app.get(&sam, &ladder("trophies")).await["entries"][0]["value"], 3);
+    sync(&app, acc, Some(60), 9999, 23).await;
+    assert_eq!(app.get(&sam, &ladder("hours")).await["entries"][0]["value"], 50, "impossible jumps don't count");
+}
+
+#[sqlx::test]
+async fn switching_linked_accounts_cannot_fake_playtime(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    let small = link(&app, &sam, "small").await;
+    sync(&app, small, None, 10, 1).await;
+    let big = link(&app, &sam, "big").await;
+    assert_eq!(app.count("SELECT count(*) FROM platform_game_stats").await, 0, "a new account starts from zero");
+    sync(&app, big, None, 90000, 42).await;
+    for metric in ["hours", "trophies"] {
+        let l = app.get(&sam, &format!("/ladders/elden-ring?platform=steam&period=month&metric={metric}")).await;
+        assert_eq!(l["entries"], json!([]), "{metric}");
+    }
+}
+
+#[sqlx::test]
+async fn friends_hear_when_you_come_online(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, pal, fan) = (app.player("sam").await, app.player("pal").await, app.player("fan").await);
+    app.friends(&sam, &pal).await;
+    app.ok(&fan, "POST", "/users/sam/follow", Value::Null).await;
+    let (acc, _) = link(&app, &sam, "1").await;
+    let on = presence::Status { online: true, game: Some("Elden Ring".into()) };
+    let off = presence::Status { online: false, game: None };
+    assert_eq!(presence::record(&app.db, acc, &on).await.unwrap(), 0, "the first check only learns the state");
+    presence::record(&app.db, acc, &off).await.unwrap();
+    assert_eq!(presence::record(&app.db, acc, &on).await.unwrap(), 1, "friends only, not every follower");
+    let n = app.get(&pal, "/notifications").await;
+    assert_eq!((n[0]["kind"].as_str(), n[0]["data"]["game"].as_str()), (Some("friend_online"), Some("Elden Ring")));
+    presence::record(&app.db, acc, &off).await.unwrap();
+    assert_eq!(presence::record(&app.db, acc, &on).await.unwrap(), 0, "at most once every 4 hours");
+    assert_eq!(app.get(&pal, "/users/sam").await["online"]["game_name"], "Elden Ring");
+
+    app.sql("UPDATE presence SET notified_at = NULL, online = false").await;
+    app.ok(&pal, "PATCH", "/me", json!({"notify_friend_online": false})).await;
+    assert_eq!(presence::record(&app.db, acc, &on).await.unwrap(), 0, "switched off");
+    app.ok(&sam, "PATCH", "/me", json!({"activity_visibility": "nobody"})).await;
+    assert_eq!(app.get(&pal, "/users/sam").await["online"], Value::Null);
+}
+
+// ---------- Uploads ----------
+
+#[sqlx::test]
+async fn pictures_and_clips(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai) = (app.player("sam").await, app.player("kai").await);
+    app.join(&sam).await;
+    let (s, up) = app.upload(&sam, "post", &picture()).await;
+    assert_eq!(s, StatusCode::OK, "{up}");
+    app.no(&kai, "POST", "/posts", json!({"body":"stolen","media_ids":[up["id"]]})).await;
+    assert_eq!(app.count("SELECT count(*) FROM posts").await, 0, "a refused post must not be left behind");
+    app.post(&sam, json!({"body":"","media_ids":[up["id"]]})).await;
+    assert!(app.upload(&sam, "post", b"<svg onload=alert(1)>").await.0.is_client_error());
+    assert_eq!(app.upload(&sam, "poster", &picture()).await.1["error"]["code"], "PREMIUM_REQUIRED");
+    assert_eq!(app.upload(&sam, "clip", b"#EXTM3U\nfile:///etc/passwd\n").await.1["error"]["code"], "BAD_CLIP");
+
+    // A phone-style clip with a location in it.
+    let file = std::env::temp_dir().join(format!("{}.mov", Uuid::new_v4()));
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=size=1920x1080:rate=30:duration=1", "-metadata", "location=+33.8938+035.5018/", "-metadata", "comment=secret-place"])
+        .arg(&file)
+        .status()
+        .expect("these tests need ffmpeg");
+    assert!(made.success());
+    let raw = std::fs::read(&file).unwrap();
+    assert!(raw.windows(12).any(|w| w == b"secret-place"));
+    let (s, clip) = app.upload(&sam, "clip", &raw).await;
+    assert_eq!(s, StatusCode::OK, "{clip}");
+    assert_eq!((clip["width"].as_i64(), clip["height"].as_i64()), (Some(1280), Some(720)));
+    let saved = std::fs::read(std::path::Path::new(&app.state.config.upload_dir).join(clip["url"].as_str().unwrap().split("/media/").nth(1).unwrap())).unwrap();
+    assert!(!saved.windows(12).any(|w| w == b"secret-place") && !saved.windows(8).any(|w| w == b"+33.8938"), "hidden data must be gone");
+    let p = app.ok(&sam, "POST", "/posts", json!({"body":"clip","media_ids":[clip["id"]]})).await;
+    assert!(p["media"][0].as_str().unwrap().ends_with(".mp4"));
+}

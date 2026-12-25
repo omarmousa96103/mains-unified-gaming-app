@@ -8,6 +8,7 @@ use axum::{
     response::Redirect,
     Json,
 };
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use uuid::Uuid;
@@ -17,6 +18,8 @@ use crate::{
     error::{AppError, AppResult},
     steam, AppState,
 };
+
+const STEAM_COOKIE: &str = "mains_steam";
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct LinkRow {
@@ -69,14 +72,25 @@ pub async fn my_links(State(state): State<AppState>, user: CurrentUser) -> AppRe
 }
 
 /// GET /links/steam/start: redirects to Steam's sign-in page.
-pub async fn steam_start(State(state): State<AppState>, _user: CurrentUser) -> Redirect {
-    Redirect::to(&steam::login_url(&state.config.public_api_url))
+/// A random value travels to Steam and back and must match a cookie in this browser, so nobody can
+/// trick a signed-in player into linking someone else's Steam account.
+pub async fn steam_start(State(state): State<AppState>, _user: CurrentUser, jar: CookieJar) -> (CookieJar, Redirect) {
+    let nonce = Uuid::new_v4().simple().to_string();
+    let cookie = Cookie::build((STEAM_COOKIE, nonce.clone()))
+        .path("/api/v1/links/steam")
+        .http_only(true)
+        .secure(state.config.cookie_secure)
+        .same_site(SameSite::Lax)
+        .max_age(time::Duration::minutes(15))
+        .build();
+    (jar.add(cookie), Redirect::to(&steam::login_url(&state.config.public_api_url, &nonce)))
 }
 
 /// GET /links/steam/callback: Steam sends the player back here after signing in.
 pub async fn steam_callback(
     State(state): State<AppState>,
     user: CurrentUser,
+    jar: CookieJar,
     Query(params): Query<HashMap<String, String>>,
 ) -> Redirect {
     let back = |result: &str| Redirect::to(&format!("{}/settings?steam={result}", state.config.web_origin));
@@ -84,7 +98,8 @@ pub async fn steam_callback(
     if params.get("openid.mode").map(String::as_str) != Some("id_res") {
         return back("cancelled");
     }
-    let steam_id = match steam::verify_callback(&params, &state.config.public_api_url).await {
+    let Some(nonce) = jar.get(STEAM_COOKIE).map(|c| c.value().to_string()) else { return back("failed") };
+    let steam_id = match steam::verify_callback(&params, &state.config.public_api_url, &nonce).await {
         Ok(id) => id,
         Err(e) => {
             tracing::warn!(error = ?e, "Steam sign-in failed");
@@ -186,8 +201,19 @@ pub async fn delete_link(State(state): State<AppState>, user: CurrentUser, Path(
         .bind(&platform)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM trophy_gains WHERE user_id = $1 AND platform = $2")
+        .bind(user.id)
+        .bind(&platform)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Details go to the server log; the player gets a message without technical addresses in it.
+fn sync_failed(e: anyhow::Error) -> AppError {
+    tracing::warn!("manual sync failed: {e:#}");
+    AppError::bad("SYNC_FAILED", "Couldn't reach that platform right now. Try again later.")
 }
 
 /// POST /me/links/{id}/sync: "Sync now" (at most every 5 minutes).
@@ -206,19 +232,19 @@ pub async fn sync_now(State(state): State<AppState>, user: CurrentUser, Path(id)
     }
     match (platform.as_str(), &state.config.steam_api_key) {
         ("steam", Some(key)) => {
-            steam::sync_account(&state.db, key, id).await.map_err(AppError::Internal)?;
+            steam::sync_account(&state.db, key, id).await.map_err(sync_failed)?;
             Ok(StatusCode::NO_CONTENT)
         }
         ("steam", None) => Err(AppError::bad("NOT_CONFIGURED", "Steam syncing needs STEAM_API_KEY on the server")),
         ("psn", _) => {
             crate::psn::sync_account(&state.db, state.config.token_encryption_key.as_ref(), state.config.psn_service_npsso.as_deref(), id)
                 .await
-                .map_err(|e| AppError::bad("SYNC_FAILED", e.to_string()))?;
+                .map_err(sync_failed)?;
             Ok(StatusCode::NO_CONTENT)
         }
         ("xbox", _) => {
             let key = state.config.openxbl_api_key.as_deref().ok_or(AppError::bad("NOT_CONFIGURED", "Xbox syncing isn't switched on yet"))?;
-            crate::xbox::sync_account(&state.db, key, id).await.map_err(|e| AppError::bad("SYNC_FAILED", e.to_string()))?;
+            crate::xbox::sync_account(&state.db, key, id).await.map_err(sync_failed)?;
             Ok(StatusCode::NO_CONTENT)
         }
         _ => Err(AppError::bad("NOT_SUPPORTED", "Syncing this platform is coming soon")),

@@ -90,14 +90,14 @@ struct ConversationRow {
 pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<ConversationView>>> {
     let rows = sqlx::query_as::<_, ConversationRow>(
         "SELECT c.id, u.username, u.display_name, u.avatar_url,
-                (SELECT body FROM messages m WHERE m.conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
+                (SELECT COALESCE(NULLIF(body, ''), 'Sent a post') FROM messages m WHERE m.conversation_id = c.id ORDER BY created_at DESC LIMIT 1) AS last_message,
                 c.last_message_at,
                 EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.sender_id <> $1
                           AND m.created_at > COALESCE((SELECT last_read_at FROM conversation_reads r
                                                         WHERE r.conversation_id = c.id AND r.user_id = $1), 'epoch')) AS unread
          FROM conversations c
          JOIN users u ON u.id = CASE WHEN c.user_a = $1 THEN c.user_b ELSE c.user_a END
-         WHERE (c.user_a = $1 OR c.user_b = $1) AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
+         WHERE (c.user_a = $1 OR c.user_b = $1) AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL AND NOT hidden_from($1, u.id, NULL)
            AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
          ORDER BY c.last_message_at DESC LIMIT 100",
     )
@@ -177,9 +177,19 @@ pub struct MessageView {
     pub mine: bool,
     pub sender: Author,
     pub body: String,
-    pub shared_post_id: Option<Uuid>,
+    /// A shared post: { id, author, body, community, media } or { gone: true } if you can't see it.
+    pub shared: Option<serde_json::Value>,
     pub created_at: String,
 }
+
+/// The shared post as the reader ($3) may see it.
+const SHARED: &str = "(SELECT CASE WHEN can_see_post($3, p.id) THEN jsonb_build_object(
+        'id', p.id, 'author', a.display_name, 'body', left(p.body, 280), 'community', g.title,
+        'media', (SELECT url FROM post_media pm WHERE pm.post_id = p.id ORDER BY position LIMIT 1))
+      ELSE jsonb_build_object('gone', true) END
+    FROM posts p JOIN users a ON a.id = p.author_id
+    LEFT JOIN communities c ON c.id = p.community_id LEFT JOIN games g ON g.id = c.game_id
+    WHERE p.id = m.shared_post_id)";
 
 #[derive(sqlx::FromRow)]
 struct MessageRow {
@@ -189,7 +199,7 @@ struct MessageRow {
     display_name: String,
     avatar_url: Option<String>,
     body: String,
-    shared_post_id: Option<Uuid>,
+    shared: Option<serde_json::Value>,
     created_at: OffsetDateTime,
 }
 
@@ -212,13 +222,14 @@ pub async fn messages(
         None => None,
     };
     let mut rows = sqlx::query_as::<_, MessageRow>(
-        "SELECT m.id, m.sender_id, u.username, u.display_name, u.avatar_url, m.body, m.shared_post_id, m.created_at
+        &format!("SELECT m.id, m.sender_id, u.username, u.display_name, u.avatar_url, m.body, {SHARED} AS shared, m.created_at
          FROM messages m JOIN users u ON u.id = m.sender_id
          WHERE m.conversation_id = $1 AND ($2::timestamptz IS NULL OR m.created_at > $2)
-         ORDER BY m.created_at DESC LIMIT 100",
+         ORDER BY m.created_at DESC LIMIT 100"),
     )
     .bind(id)
     .bind(after)
+    .bind(user.id)
     .fetch_all(&state.db)
     .await?;
     rows.reverse();
@@ -231,13 +242,14 @@ fn to_view(r: MessageRow, me: Uuid) -> MessageView {
         mine: r.sender_id == me,
         sender: Author { username: r.username, display_name: r.display_name, avatar_url: r.avatar_url },
         body: r.body,
-        shared_post_id: r.shared_post_id,
+        shared: r.shared,
         created_at: r.created_at.format(&Rfc3339).unwrap_or_default(),
     }
 }
 
 #[derive(Deserialize)]
 pub struct SendBody {
+    #[serde(default)]
     pub body: String,
     pub shared_post_id: Option<Uuid>,
 }
@@ -250,11 +262,18 @@ pub async fn send(
     Json(body): Json<SendBody>,
 ) -> AppResult<Json<MessageView>> {
     let text = body.body.trim();
-    if text.is_empty() || text.chars().count() > 2000 {
+    if (text.is_empty() && body.shared_post_id.is_none()) || text.chars().count() > 2000 {
         return Err(AppError::bad("INVALID_MESSAGE", "Messages are 1–2,000 characters"));
     }
     let other = other_member(&state, id, user.id).await?;
     check_may_message(&state, user.id, other).await?;
+
+    if let Some(post) = body.shared_post_id {
+        let (ok,): (bool,) = sqlx::query_as("SELECT can_see_post($1, $2)").bind(user.id).bind(post).fetch_one(&state.db).await?;
+        if !ok {
+            return Err(AppError::NotFound("Post not found"));
+        }
+    }
 
     let (recent,): (i64,) = sqlx::query_as(
         "SELECT count(*) FROM messages WHERE sender_id = $1 AND created_at > now() - interval '10 seconds'",
@@ -268,16 +287,16 @@ pub async fn send(
 
     let mut tx = state.db.begin().await?;
     let row = sqlx::query_as::<_, MessageRow>(
-        "WITH m AS (
-           INSERT INTO messages (conversation_id, sender_id, body, shared_post_id) VALUES ($1, $2, $3, $4)
+        &format!("WITH m AS (
+           INSERT INTO messages (conversation_id, sender_id, body, shared_post_id) VALUES ($1, $3, $2, $4)
            RETURNING id, sender_id, body, shared_post_id, created_at
          )
-         SELECT m.id, m.sender_id, u.username, u.display_name, u.avatar_url, m.body, m.shared_post_id, m.created_at
-         FROM m JOIN users u ON u.id = m.sender_id",
+         SELECT m.id, m.sender_id, u.username, u.display_name, u.avatar_url, m.body, {SHARED} AS shared, m.created_at
+         FROM m JOIN users u ON u.id = m.sender_id"),
     )
     .bind(id)
-    .bind(user.id)
     .bind(text)
+    .bind(user.id)
     .bind(body.shared_post_id)
     .fetch_one(&mut *tx)
     .await?;

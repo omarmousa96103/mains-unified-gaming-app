@@ -6,13 +6,16 @@
 mod auth;
 mod badges;
 mod chat;
+mod clips;
 mod competitive;
 mod config;
 mod crypto;
 mod error;
 mod igdb;
+mod limits;
 mod mailer;
 mod platform_stats;
+mod presence;
 mod psn;
 mod routes;
 mod steam;
@@ -38,7 +41,11 @@ pub struct AppState {
     /// Where uploaded pictures are saved (R2 or a local folder).
     pub storage: std::sync::Arc<storage::Storage>,
     pub mailer: std::sync::Arc<mailer::Mailer>,
+    pub limiter: std::sync::Arc<limits::AuthLimiter>,
 }
+
+#[cfg(test)]
+mod api_tests;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -143,13 +150,14 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("STEAM_API_KEY not set: Steam accounts can be linked, but playtime won't sync");
     }
 
-    tokio::spawn(routes::cleanup_loop(db.clone()));
     tokio::spawn(badges::run(db.clone()));
 
     let addr: SocketAddr = config.bind_addr.parse()?;
     let storage = std::sync::Arc::new(storage::Storage::from_config(&config));
     let mailer = std::sync::Arc::new(mailer::Mailer::new(config.resend_api_key.clone(), config.email_from.clone()));
-    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default(), storage, mailer };
+    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default(), storage, mailer, limiter: Default::default() };
+    tokio::spawn(routes::cleanup_loop(state.clone()));
+    tokio::spawn(presence::run(state.db.clone(), state.config.clone()));
     tokio::spawn(routes::uploads_cleanup(state.clone()));
     // PlayStation: tokens need TOKEN_ENCRYPTION_KEY; "About Me" links need PSN_SERVICE_NPSSO.
     if state.config.token_encryption_key.is_some() || state.config.psn_service_npsso.is_some() {
@@ -166,6 +174,6 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("Mains API listening on http://{addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }

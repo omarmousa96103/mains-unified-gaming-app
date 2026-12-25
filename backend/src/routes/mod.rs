@@ -2,6 +2,7 @@
 
 mod accounts;
 mod activity;
+mod blocks;
 mod communities;
 mod email_auth;
 pub use email_auth::send_verification;
@@ -21,15 +22,18 @@ pub use uploads::cleanup_loop as uploads_cleanup;
 
 use axum::{
     http::{header, HeaderValue, Method},
+    middleware,
     routing::{get, post},
     Json, Router,
 };
 use serde_json::{json, Value};
 use tower_http::cors::CorsLayer;
 
-use crate::AppState;
+use crate::{limits, AppState};
 
 pub use accounts::cleanup_loop;
+#[cfg(test)]
+pub use accounts::erase_deleted_accounts;
 
 pub fn router(state: AppState) -> Router {
     // Let the website (another origin in development) call the API with cookies.
@@ -39,18 +43,23 @@ pub fn router(state: AppState) -> Router {
         .allow_headers([header::CONTENT_TYPE])
         .allow_credentials(true);
 
-    let api = Router::new()
-        .route("/health", get(health))
-        // Accounts
+    // Sign-in endpoints get a stricter limit per network address.
+    let auth = Router::new()
         .route("/auth/register", post(accounts::register))
         .route("/auth/login", post(accounts::login))
-        .route("/auth/logout", post(accounts::logout))
         .route("/auth/verify-email", post(email_auth::verify))
         .route("/auth/resend-verification", post(email_auth::resend))
         .route("/auth/forgot-password", post(email_auth::forgot))
         .route("/auth/reset-password", post(email_auth::reset))
+        .route_layer(middleware::from_fn_with_state(state.clone(), limits::limit_auth));
+
+    let api = Router::new()
+        .merge(auth)
+        .route("/health", get(health))
+        // Accounts
+        .route("/auth/logout", post(accounts::logout))
         // Pictures
-        .route("/uploads", post(uploads::upload).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)))
+        .route("/uploads", post(uploads::upload).layer(axum::extract::DefaultBodyLimit::max(61 * 1024 * 1024)))
         .route("/me/avatar", axum::routing::put(uploads::set_avatar))
         .route("/me/banner", axum::routing::put(uploads::set_banner))
         .route("/me/top4/{position}/poster", axum::routing::put(uploads::set_poster))
@@ -61,6 +70,8 @@ pub fn router(state: AppState) -> Router {
         .route("/communities/popular", get(communities::popular))
         .route("/users/{username}", get(profiles::get_profile))
         .route("/users/{username}/follow", post(profiles::follow).delete(profiles::unfollow))
+        .route("/users/{username}/block", post(blocks::block).delete(blocks::unblock))
+        .route("/me/blocks", get(blocks::mine))
         .route("/users/{username}/followers", get(profiles::followers))
         .route("/users/{username}/following", get(profiles::following))
         // Communities
@@ -74,7 +85,7 @@ pub fn router(state: AppState) -> Router {
         .route("/feed", get(posts::feed))
         .route("/activity", get(activity::activity))
         .route("/posts", post(posts::create_post))
-        .route("/posts/{id}", axum::routing::delete(posts::delete_post))
+        .route("/posts/{id}", get(posts::get_post).delete(posts::delete_post))
         .route("/posts/{id}/like", post(posts::like).delete(posts::unlike))
         .route("/posts/{id}/comments", get(posts::comments).post(posts::add_comment))
         .route("/users/{username}/posts", get(posts::user_posts))
@@ -112,6 +123,8 @@ pub fn router(state: AppState) -> Router {
         .route("/chat/{id}", axum::routing::delete(moderation::delete_chat))
         .route("/admin/mod-applications", get(moderation::review_list))
         .route("/admin/mod-applications/{id}/decide", post(moderation::decide))
+        .route("/admin/moderators", get(moderation::moderators))
+        .route("/admin/bans", get(moderation::site_bans))
         .route("/admin/communities/{slug}/moderators/{username}", axum::routing::delete(moderation::remove_moderator))
         .route("/admin/users/{username}/ban", post(moderation::admin_ban).delete(moderation::admin_unban))
         // Ladders
@@ -129,7 +142,9 @@ pub fn router(state: AppState) -> Router {
 
     // Without R2, uploaded pictures are served from the local folder at /media.
     let media = tower_http::services::ServeDir::new(&state.config.upload_dir);
-    Router::new().nest("/api/v1", api).nest_service("/media", media).layer(cors).with_state(state)
+    Router::new().nest("/api/v1", api).nest_service("/media", media)
+        .layer(middleware::from_fn_with_state(state.clone(), limits::same_site_only))
+        .layer(cors).with_state(state)
 }
 
 async fn health() -> Json<Value> {
