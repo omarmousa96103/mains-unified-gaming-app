@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    auth::MaybeUser,
     error::{AppError, AppResult},
     AppState,
 };
@@ -24,20 +25,48 @@ pub struct GameSummary {
     pub title: String,
     pub slug: String,
     pub cover_url: Option<String>,
-    /// e.g. ["psn", "steam", "xbox"]
+    /// Ladder platforms: ["psn", "steam", "xbox"]
     pub platforms: Vec<String>,
+    pub release_year: Option<i32>,
+    pub total_rating: Option<f32>,
+}
+
+// Dates travel as "YYYY-MM-DD" in JSON.
+time::serde::format_description!(ymd, Date, "[year]-[month]-[day]");
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct GameDetails {
+    pub summary: Option<String>,
+    pub storyline: Option<String>,
+    pub genres: Vec<String>,
+    /// Every platform, e.g. "PlayStation 5", "Nintendo Switch"
+    pub platform_names: Vec<String>,
+    #[serde(with = "ymd::option")]
+    pub release_date: Option<time::Date>,
+    pub user_rating: Option<f32>,
+    pub user_rating_count: i32,
+    pub critic_rating: Option<f32>,
+    pub critic_rating_count: i32,
+    pub total_rating_count: i32,
+    pub from_igdb: bool,
 }
 
 #[derive(Serialize)]
 pub struct GamePage {
     #[serde(flatten)]
     pub game: GameSummary,
+    #[serde(flatten)]
+    pub details: GameDetails,
     pub community_id: Option<Uuid>,
     pub member_count: i32,
+    /// Is the signed-in player a member? (false for visitors)
+    pub is_member: bool,
+    pub my_role: Option<String>,
 }
 
-const GAME_COLUMNS: &str = "g.id, g.title, g.slug, g.cover_url,
-    COALESCE(ARRAY(SELECT platform FROM game_platforms gp WHERE gp.game_id = g.id ORDER BY platform), '{}') AS platforms";
+pub const GAME_COLUMNS: &str = "g.id, g.title, g.slug, g.cover_url,
+    COALESCE(ARRAY(SELECT platform FROM game_platforms gp WHERE gp.game_id = g.id ORDER BY platform), '{}') AS platforms,
+    EXTRACT(YEAR FROM g.release_date)::int AS release_year, g.total_rating";
 
 pub async fn search(
     State(state): State<AppState>,
@@ -46,11 +75,13 @@ pub async fn search(
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
     let q = params.q.unwrap_or_default().trim().to_lowercase();
 
-    // Matches anywhere in the title; titles that start with the search come first.
+    // Matches anywhere in the title. Titles that start with the search come first,
+    // then the games people rate most (a good stand-in for popularity).
     let sql = format!(
         "SELECT {GAME_COLUMNS} FROM games g
          WHERE $1 = '' OR lower(g.title) LIKE '%' || $1 || '%'
-         ORDER BY (lower(g.title) LIKE $1 || '%') DESC, g.title
+         ORDER BY (lower(g.title) = $1) DESC, (lower(g.title) LIKE $1 || '%') DESC,
+                  g.total_rating_count DESC, g.title
          LIMIT $2"
     );
     let games = sqlx::query_as::<_, GameSummary>(&sql)
@@ -61,7 +92,11 @@ pub async fn search(
     Ok(Json(games))
 }
 
-pub async fn get_game(State(state): State<AppState>, Path(slug): Path<String>) -> AppResult<Json<GamePage>> {
+pub async fn get_game(
+    State(state): State<AppState>,
+    MaybeUser(viewer): MaybeUser,
+    Path(slug): Path<String>,
+) -> AppResult<Json<GamePage>> {
     let sql = format!("SELECT {GAME_COLUMNS} FROM games g WHERE g.slug = $1");
     let game = sqlx::query_as::<_, GameSummary>(&sql)
         .bind(&slug)
@@ -69,16 +104,40 @@ pub async fn get_game(State(state): State<AppState>, Path(slug): Path<String>) -
         .await?
         .ok_or(AppError::NotFound("Game not found"))?;
 
+    let details = sqlx::query_as::<_, GameDetails>(
+        "SELECT summary, storyline, genres, platform_names, release_date, user_rating, user_rating_count,
+                critic_rating, critic_rating_count, total_rating_count, (igdb_id IS NOT NULL) AS from_igdb
+         FROM games WHERE id = $1",
+    )
+    .bind(game.id)
+    .fetch_one(&state.db)
+    .await?;
+
     let community: Option<(Uuid, i32)> =
         sqlx::query_as("SELECT id, member_count FROM communities WHERE game_id = $1")
             .bind(game.id)
             .fetch_optional(&state.db)
             .await?;
 
+    let my_role: Option<String> = match (viewer, community) {
+        (Some(v), Some((cid, _))) => {
+            sqlx::query_as::<_, (String,)>("SELECT role FROM community_members WHERE community_id = $1 AND user_id = $2")
+                .bind(cid)
+                .bind(v.id)
+                .fetch_optional(&state.db)
+                .await?
+                .map(|(r,)| r)
+        }
+        _ => None,
+    };
+
     Ok(Json(GamePage {
         community_id: community.map(|c| c.0),
         member_count: community.map(|c| c.1).unwrap_or(0),
+        is_member: my_role.is_some(),
+        my_role,
         game,
+        details,
     }))
 }
 

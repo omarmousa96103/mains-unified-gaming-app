@@ -4,8 +4,10 @@
 //! and serves the JSON API under `/api/v1`.
 
 mod auth;
+mod chat;
 mod config;
 mod error;
+mod igdb;
 mod routes;
 
 use std::net::SocketAddr;
@@ -22,6 +24,8 @@ use crate::config::Config;
 pub struct AppState {
     pub db: sqlx::PgPool,
     pub config: std::sync::Arc<Config>,
+    /// Live chat channels, one per community (see chat.rs).
+    pub chat: std::sync::Arc<chat::ChatHub>,
 }
 
 #[tokio::main]
@@ -45,8 +49,34 @@ async fn main() -> anyhow::Result<()> {
     // Apply any new files in `migrations/` to the database.
     sqlx::migrate!("./migrations").run(&db).await?;
 
+    // `cargo run -- sync-games` imports the game catalog once and exits.
+    if std::env::args().nth(1).as_deref() == Some("sync-games") {
+        let (Some(id), Some(secret)) = (config.igdb_client_id.clone(), config.igdb_client_secret.clone()) else {
+            anyhow::bail!("Set IGDB_CLIENT_ID and IGDB_CLIENT_SECRET in backend/.env first (see the Notion to-do list)");
+        };
+        let pages = std::env::args().nth(2).and_then(|n| n.parse().ok()).unwrap_or(2000);
+        return igdb::sync(&db, id, secret, pages).await;
+    }
+
+    // With IGDB keys set, keep the catalog fresh in the background: once at start, then daily.
+    if let (Some(id), Some(secret)) = (config.igdb_client_id.clone(), config.igdb_client_secret.clone()) {
+        let db = db.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = igdb::sync(&db, id.clone(), secret.clone(), 2000).await {
+                    tracing::warn!(error = ?e, "IGDB sync failed; will retry in an hour");
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                    continue;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+            }
+        });
+    } else {
+        tracing::info!("IGDB keys not set: game catalog sync is off (using the games already in the database)");
+    }
+
     let addr: SocketAddr = config.bind_addr.parse()?;
-    let state = AppState { db, config: std::sync::Arc::new(config) };
+    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default() };
 
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

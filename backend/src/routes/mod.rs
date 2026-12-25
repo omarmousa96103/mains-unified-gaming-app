@@ -3,6 +3,7 @@
 mod accounts;
 mod communities;
 mod games;
+pub mod posts;
 mod profiles;
 mod top4;
 
@@ -40,6 +41,17 @@ pub fn router(state: AppState) -> Router {
         // Communities
         .route("/me/communities", get(communities::my_communities))
         .route("/communities/{slug}/membership", post(communities::join).delete(communities::leave))
+        .route("/communities/{slug}", get(posts::get_community))
+        .route("/communities/{slug}/posts", get(posts::community_posts))
+        .route("/communities/{slug}/chat", get(posts::chat_history).post(posts::send_chat))
+        .route("/communities/{slug}/chat/ws", get(posts::chat_socket))
+        // Posts and the feed
+        .route("/feed", get(posts::feed))
+        .route("/posts", post(posts::create_post))
+        .route("/posts/{id}", axum::routing::delete(posts::delete_post))
+        .route("/posts/{id}/like", post(posts::like).delete(posts::unlike))
+        .route("/posts/{id}/comments", get(posts::comments).post(posts::add_comment))
+        .route("/users/{username}/posts", get(posts::user_posts))
         // Games and Top 4
         .route("/games/search", get(games::search))
         .route("/games/{slug}", get(games::get_game))
