@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { api, ApiError, timeAgo, type Comment, type Post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import ReportButton from "@/components/ReportButton";
 
 export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
   const colors = ["#F5C451", "#7FD4C1", "#FF9F6B", "#B4A9FF", "#8FB8FF", "#FF7A93"];
@@ -67,6 +68,17 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
     onDeleted?.(p.id);
   }
 
+  async function removeComment(id: string) {
+    if (!confirm("Remove this comment?")) return;
+    try {
+      await api(`/comments/${id}`, { method: "DELETE" });
+      setComments((cs) => (cs ?? []).filter((c) => c.id !== id));
+      setP((x) => ({ ...x, comment_count: Math.max(0, x.comment_count - 1) }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't remove it");
+    }
+  }
+
   const small = { minHeight: 36, padding: "0 12px", fontSize: 13 };
 
   return (
@@ -108,6 +120,7 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
               Delete
             </button>
           )}
+          {me && me.username !== p.author.username && <ReportButton targetType="post" targetId={p.id} />}
         </div>
         {open && (
           <div className="stack" style={{ gap: 10, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
@@ -121,6 +134,14 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
                   </Link>{" "}
                   <span className="muted">{timeAgo(c.created_at)}</span>
                   <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{c.body}</div>
+                  <div className="row" style={{ gap: 12, marginTop: 2 }}>
+                    {c.can_delete && (
+                      <button type="button" className="link-btn danger" onClick={() => removeComment(c.id)}>
+                        {me?.username === c.author.username ? "Delete" : "Remove"}
+                      </button>
+                    )}
+                    {me && me.username !== c.author.username && <ReportButton targetType="comment" targetId={c.id} />}
+                  </div>
                 </div>
               </div>
             ))}

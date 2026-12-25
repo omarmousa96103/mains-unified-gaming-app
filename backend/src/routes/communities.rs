@@ -65,6 +65,15 @@ pub async fn join(
     .fetch_one(&mut *tx)
     .await?;
 
+    let (banned,): (bool,) = sqlx::query_as("SELECT is_community_banned($1, $2)")
+        .bind(community_id)
+        .bind(user.id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if banned {
+        return Err(AppError::bad("BANNED", "You're banned from this community"));
+    }
+
     let added = sqlx::query(
         "INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'manual')
          ON CONFLICT DO NOTHING",

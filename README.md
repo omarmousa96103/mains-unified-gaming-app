@@ -83,6 +83,8 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Notifications | `GET /notifications`, `POST /notifications/read`, `GET /me/unread` |
 | Direct messages | `GET/POST /conversations`, `GET/POST /conversations/{id}/messages`, `POST /conversations/{id}/read` |
 | Account | `DELETE /me` (needs password; 30-day grace, logging in cancels) |
+| Moderation | `POST /communities/{slug}/mod-application`, `POST /reports`, `GET /moderation/reports`, `POST /moderation/reports/{id}/resolve`, community bans, `DELETE /comments/{id}`, `DELETE /chat/{id}` |
+| Admin | `GET /admin/mod-applications`, `POST /admin/mod-applications/{id}/decide`, remove moderators, site bans |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
 Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.
@@ -95,6 +97,17 @@ Add these to `backend/.env` to switch features on (see the Notion to-do list for
 |---|---|
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | The full game catalog: descriptions, release dates, platforms, ratings, cover art. Imports in the background on start and daily; or run `cargo run -- sync-games` once. |
 | `STEAM_API_KEY` | Steam playtime and achievements sync (linking works without it). |
+
+## Make yourself the admin
+
+After signing up on the site, run once:
+
+```bash
+cd backend
+cargo run -- make-admin <your-username>
+```
+
+The admin reviews moderator applications and can ban players from the whole site (Moderation page).
 
 ## Premium for testers
 

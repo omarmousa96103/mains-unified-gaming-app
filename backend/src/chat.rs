@@ -21,6 +21,9 @@ pub struct ChatMessage {
     pub sender: crate::routes::posts::Author,
     pub body: String,
     pub created_at: String,
+    /// True when a moderator removed this message: open chat windows drop it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
 }
 
 #[derive(Default)]

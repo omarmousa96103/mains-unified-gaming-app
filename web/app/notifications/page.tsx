@@ -23,6 +23,14 @@ function text(n: Notification) {
       return "You won a badge";
     case "daily_rank":
       return "Your ladder update";
+    case "mod_approved":
+      return "approved your moderator application. Welcome to the team! Premium is now free for you.";
+    case "mod_rejected":
+      return "reviewed your moderator application. It wasn't accepted this time.";
+    case "content_removed":
+      return "removed something you posted for breaking the rules.";
+    case "community_ban":
+      return "banned you from a community for breaking the rules.";
     default:
       return "";
   }

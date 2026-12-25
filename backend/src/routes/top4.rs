@@ -88,7 +88,8 @@ pub async fn put_top4(
 
         // Join it, unless already a member.
         let newly_joined = sqlx::query(
-            "INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'top4')
+            "INSERT INTO community_members (community_id, user_id, source)
+             SELECT $1, $2, 'top4' WHERE NOT is_community_banned($1, $2)
              ON CONFLICT DO NOTHING",
         )
         .bind(community_id)

@@ -13,6 +13,8 @@ import {
   type ChatMessage, type CommunityPage, type GamePage, type Ladder, type Page, type Post,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import Dialog from "@/components/Dialog";
+import ReportButton from "@/components/ReportButton";
 
 type Tab = "posts" | "chat" | "top";
 
@@ -74,14 +76,18 @@ function GameCommunity() {
                 {[year ? String(year) : null, game.genres.slice(0, 3).join(", ") || null].filter(Boolean).join(" · ")}
               </span>
             </div>
-            <button
-              className={community.is_member ? "btn" : "btn btn-primary"}
-              onClick={toggleJoin}
-              disabled={busy}
-              aria-pressed={community.is_member}
-            >
-              {community.is_member ? "Joined ✓" : "Join community"}
-            </button>
+            {community.banned ? (
+              <span className="chip">You&apos;re banned from this community</span>
+            ) : (
+              <button
+                className={community.is_member ? "btn" : "btn btn-primary"}
+                onClick={toggleJoin}
+                disabled={busy}
+                aria-pressed={community.is_member}
+              >
+                {community.is_member ? "Joined ✓" : "Join community"}
+              </button>
+            )}
           </div>
           <div className="row small" style={{ gap: 16 }}>
             <span>
@@ -139,6 +145,7 @@ function GameCommunity() {
               ))}
             </span>
           )}
+          <ModRow community={community} onChange={load} />
           {game.from_igdb && <span className="muted" style={{ fontSize: 12 }}>Game info from IGDB.com</span>}
         </div>
       </section>
@@ -163,7 +170,7 @@ function GameCommunity() {
       </div>
 
       {tab === "posts" && <Posts slug={slug} isMember={community.is_member} onJoin={toggleJoin} />}
-      {tab === "chat" && <Chat slug={slug} isMember={community.is_member} />}
+      {tab === "chat" && <Chat slug={slug} isMember={community.is_member} canModerate={community.can_moderate} />}
       {tab === "top" && <TopPlayers slug={slug} platforms={game.platforms} />}
     </div>
   );
@@ -247,7 +254,7 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
   );
 }
 
-function Chat({ slug, isMember }: { slug: string; isMember: boolean }) {
+function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean; canModerate: boolean }) {
   const { me } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -268,6 +275,10 @@ function Chat({ slug, isMember }: { slug: string; isMember: boolean }) {
       socket.onopen = () => setStatus("live");
       socket.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ChatMessage;
+        if (msg.deleted) {
+          setMessages((m) => m.filter((x) => x.id !== msg.id)); // a moderator removed it
+          return;
+        }
         setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg].slice(-200)));
       };
       socket.onclose = () => {
@@ -286,6 +297,15 @@ function Chat({ slug, isMember }: { slug: string; isMember: boolean }) {
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
   }, [messages.length]);
+
+  async function removeMessage(id: string) {
+    try {
+      await api(`/chat/${id}`, { method: "DELETE" });
+      setMessages((m) => m.filter((x) => x.id !== id));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't remove it");
+    }
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -319,6 +339,16 @@ function Chat({ slug, isMember }: { slug: string; isMember: boolean }) {
               </Link>{" "}
               <span className="muted">{timeAgo(m.created_at)}</span>
               <div style={{ fontSize: 14, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.body}</div>
+              {me && (
+                <div className="row" style={{ gap: 12 }}>
+                  {(canModerate || m.sender.username === me.username) && (
+                    <button type="button" className="link-btn danger" onClick={() => removeMessage(m.id)}>
+                      {m.sender.username === me.username ? "Delete" : "Remove"}
+                    </button>
+                  )}
+                  {m.sender.username !== me.username && <ReportButton targetType="chat_message" targetId={m.id} />}
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -403,4 +433,72 @@ function TopPlayers({ slug, platforms }: { slug: string; platforms: string[] }) 
 function timeAgoFuture(iso: string) {
   const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
   return days <= 1 ? "today" : `in ${days} days`;
+}
+
+// "Apply to moderate" for members, "Moderation tools" for moderators.
+function ModRow({ community, onChange }: { community: CommunityPage; onChange: () => void }) {
+  const { me } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [letter, setLetter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!me) return null;
+  if (community.can_moderate) {
+    return (
+      <span className="small">
+        <Link href={`/moderation?c=${community.slug}`}>Moderation tools →</Link>
+      </span>
+    );
+  }
+  if (!community.is_member) return null;
+  if (community.application_pending) return <span className="small muted">Your moderator application is waiting for review.</span>;
+  if (me.is_minor) return null; // moderators are 18+
+
+  async function apply(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/communities/${community.slug}/mod-application`, { method: "POST", body: { cover_letter: letter } });
+      setOpen(false);
+      onChange();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't send it");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const len = letter.trim().length;
+  return (
+    <>
+      <button type="button" className="link-btn" style={{ fontSize: 13, alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
+        Apply to moderate this community
+      </button>
+      <Dialog open={open} onClose={() => setOpen(false)} title={`Moderate ${community.title}`}>
+        <form className="stack" onSubmit={apply} style={{ gap: 12 }}>
+          <p className="small muted" style={{ margin: 0 }}>
+            Moderators keep the posts and live chat friendly: they remove rule-breaking content and can ban players from this
+            community. Moderators get Premium free while they moderate. The admin reviews your letter and your public posts and
+            chat in this community (never your direct messages).
+          </p>
+          <label className="field">
+            Why do you want to moderate, and why would you be good at it?
+            <textarea
+              className="input"
+              style={{ minHeight: 160 }}
+              maxLength={3000}
+              value={letter}
+              onChange={(e) => setLetter(e.target.value)}
+            />
+          </label>
+          <span className="small muted">{len < 50 ? `At least ${50 - len} more characters` : `${len}/3000`}</span>
+          {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
+          <button className="btn btn-primary" disabled={len < 50 || busy}>
+            Send application
+          </button>
+        </form>
+      </Dialog>
+    </>
+  );
 }

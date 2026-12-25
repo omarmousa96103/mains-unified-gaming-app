@@ -184,6 +184,10 @@ pub struct CommunityPage {
     pub moderators: Vec<Author>,
     pub is_member: bool,
     pub my_role: Option<String>,
+    /// Moderator of this community, or the site admin.
+    pub can_moderate: bool,
+    pub application_pending: bool,
+    pub banned: bool,
 }
 
 /// GET /communities/{slug}
@@ -207,7 +211,7 @@ pub async fn get_community(
     .fetch_all(&state.db)
     .await?;
     let my_role = match viewer {
-        Some(v) => sqlx::query_as::<_, (String,)>("SELECT role FROM community_members WHERE community_id = $1 AND user_id = $2")
+        Some(ref v) => sqlx::query_as::<_, (String,)>("SELECT role FROM community_members WHERE community_id = $1 AND user_id = $2")
             .bind(community_id)
             .bind(v.id)
             .fetch_optional(&state.db)
@@ -215,7 +219,23 @@ pub async fn get_community(
             .map(|(r,)| r),
         None => None,
     };
+    let (can_moderate, application_pending, banned) = match viewer {
+        Some(v) => sqlx::query_as::<_, (bool, bool, bool)>(
+            "SELECT (SELECT is_admin FROM users WHERE id = $2) OR COALESCE($3 IN ('moderator', 'admin'), false),
+                    EXISTS (SELECT 1 FROM mod_applications WHERE community_id = $1 AND user_id = $2 AND status = 'pending'),
+                    is_community_banned($1, $2)",
+        )
+        .bind(community_id)
+        .bind(v.id)
+        .bind(&my_role)
+        .fetch_one(&state.db)
+        .await?,
+        None => (false, false, false),
+    };
     Ok(Json(CommunityPage {
+        can_moderate,
+        application_pending,
+        banned,
         slug,
         title,
         cover_url,
@@ -423,6 +443,8 @@ pub struct CommentView {
     pub parent_id: Option<Uuid>,
     pub body: String,
     pub created_at: String,
+    /// The viewer wrote it, moderates the community, or is the admin.
+    pub can_delete: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -434,6 +456,7 @@ struct CommentRow {
     parent_id: Option<Uuid>,
     body: String,
     created_at: OffsetDateTime,
+    can_delete: bool,
 }
 
 /// GET /posts/{id}/comments (oldest first, up to 200)
@@ -443,7 +466,11 @@ pub async fn comments(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<Vec<CommentView>>> {
     let rows = sqlx::query_as::<_, CommentRow>(
-        "SELECT c.id, u.username, u.display_name, u.avatar_url, c.parent_id, c.body, c.created_at
+        "SELECT c.id, u.username, u.display_name, u.avatar_url, c.parent_id, c.body, c.created_at,
+                (c.author_id = $2
+                 OR COALESCE((SELECT is_admin FROM users WHERE id = $2), false)
+                 OR EXISTS (SELECT 1 FROM posts p JOIN community_members m ON m.community_id = p.community_id
+                            WHERE p.id = c.post_id AND m.user_id = $2 AND m.role IN ('moderator', 'admin'))) AS can_delete
          FROM comments c JOIN users u ON u.id = c.author_id
          WHERE c.post_id = $1 AND c.deleted_at IS NULL AND u.banned_at IS NULL
            AND NOT EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id = $2 AND b.blocked_id = c.author_id)
@@ -461,6 +488,7 @@ pub async fn comments(
                 parent_id: r.parent_id,
                 body: r.body,
                 created_at: rfc3339(r.created_at),
+                can_delete: r.can_delete,
             })
             .collect(),
     ))
@@ -509,7 +537,7 @@ pub async fn add_comment(
     if let Some(owner) = post_author(&state, id).await? {
         crate::routes::notifications::notify(&state.db, owner, "comment", user.id, Some(id)).await?;
     }
-    Ok(Json(CommentView { id: cid, author, parent_id: body.parent_id, body: text.to_string(), created_at: rfc3339(created_at) }))
+    Ok(Json(CommentView { id: cid, author, parent_id: body.parent_id, body: text.to_string(), created_at: rfc3339(created_at), can_delete: true }))
 }
 
 async fn post_author(state: &AppState, post: Uuid) -> AppResult<Option<Uuid>> {
@@ -562,6 +590,7 @@ pub async fn chat_history(
                 sender: Author { username: r.username, display_name: r.display_name, avatar_url: r.avatar_url },
                 body: r.body,
                 created_at: rfc3339(r.created_at),
+                deleted: false,
             })
             .collect(),
     ))
@@ -610,7 +639,7 @@ pub async fn send_chat(
         .bind(user.id)
         .fetch_one(&state.db)
         .await?;
-    let msg = ChatMessage { id, community_slug: slug, sender, body: text.to_string(), created_at: rfc3339(created_at) };
+    let msg = ChatMessage { id, community_slug: slug, sender, body: text.to_string(), created_at: rfc3339(created_at), deleted: false };
     state.chat.publish(community_id, msg.clone());
     Ok(Json(msg))
 }

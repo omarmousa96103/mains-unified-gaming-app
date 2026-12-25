@@ -53,6 +53,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     { href: `/u/${me.username}`, label: "Profile" },
     { href: "/onboarding", label: "Edit Top 4" },
     { href: "/settings", label: "Settings" },
+    ...(me.moderates || me.is_admin ? [{ href: "/moderation", label: "Moderation" }] : []),
   ];
   const nextTheme = theme === "light" ? "dark" : "light";
 

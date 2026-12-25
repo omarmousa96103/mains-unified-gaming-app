@@ -52,6 +52,7 @@ export type Me = {
   theme: "system" | "dark" | "light" | "custom";
   skin: "default" | "cobalt" | "jade";
   is_premium: boolean;
+  moderates: boolean;
   is_admin: boolean;
   is_minor: boolean;
   email_verified: boolean;
@@ -85,6 +86,9 @@ export type GamePage = Game & {
   member_count: number;
   is_member: boolean;
   my_role: string | null;
+  can_moderate: boolean;
+  application_pending: boolean;
+  banned: boolean;
 };
 
 export type Author = { username: string; display_name: string; avatar_url: string | null };
@@ -99,6 +103,9 @@ export type CommunityPage = {
   moderators: Author[];
   is_member: boolean;
   my_role: string | null;
+  can_moderate: boolean;
+  application_pending: boolean;
+  banned: boolean;
 };
 
 export type Post = {
@@ -113,9 +120,9 @@ export type Post = {
   created_at: string;
 };
 
-export type Comment = { id: string; author: Author; parent_id: string | null; body: string; created_at: string };
+export type Comment = { id: string; author: Author; parent_id: string | null; body: string; created_at: string; can_delete: boolean };
 
-export type ChatMessage = { id: string; community_slug: string; sender: Author; body: string; created_at: string };
+export type ChatMessage = { id: string; community_slug: string; sender: Author; body: string; created_at: string; deleted?: boolean };
 
 export type Page<T> = { items: T[]; next_cursor: string | null };
 
@@ -196,7 +203,9 @@ export type Profile = {
 
 export type Notification = {
   id: string;
-  kind: "follow" | "post_like" | "comment" | "message" | "friend_online" | "daily_rank" | "badge_won";
+  kind:
+    | "follow" | "post_like" | "comment" | "message" | "friend_online" | "daily_rank" | "badge_won"
+    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban";
   actor: Author | null;
   post_id: string | null;
   post_snippet: string | null;
@@ -222,3 +231,41 @@ export type DirectMessage = {
   shared_post_id: string | null;
   created_at: string;
 };
+
+export type ReportView = {
+  id: string;
+  target_type: "post" | "comment" | "chat_message" | "user";
+  target_id: string;
+  reason: string;
+  details: string | null;
+  status: string;
+  action: string | null;
+  reporter: Author;
+  reported: Author | null;
+  game_slug: string | null;
+  game_title: string | null;
+  content: string | null;
+  content_removed: boolean;
+  same_target_reports: number;
+  created_at: string;
+};
+
+export type ApplicationReview = {
+  id: string;
+  applicant: Author;
+  member_since: string;
+  game_slug: string;
+  game_title: string;
+  cover_letter: string;
+  status: string;
+  created_at: string;
+  posts_in_community: number;
+  chat_messages_in_community: number;
+  reports_against: number;
+  upheld_reports_against: number;
+  past_community_bans: number;
+  recent: { kind: "post" | "chat"; body: string; created_at: string; removed: boolean }[];
+};
+
+export type ModeratedCommunity = { game_slug: string; game_title: string; open_reports: number };
+export type BanView = { user: Author; reason: string | null; until: string | null; created_at: string };

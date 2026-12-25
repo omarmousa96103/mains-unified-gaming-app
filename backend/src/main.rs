@@ -59,6 +59,19 @@ async fn main() -> anyhow::Result<()> {
         return igdb::sync(&db, id, secret, pages).await;
     }
 
+    // `cargo run -- make-admin <username>`: give the site owner the admin role.
+    if std::env::args().nth(1).as_deref() == Some("make-admin") {
+        let username = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("Usage: make-admin <username>"))?;
+        let done = sqlx::query("UPDATE users SET is_admin = true WHERE username = lower($1)")
+            .bind(username.trim_start_matches('@'))
+            .execute(&db)
+            .await?
+            .rows_affected();
+        anyhow::ensure!(done == 1, "No player called {username}");
+        println!("{username} is now an admin");
+        return Ok(());
+    }
+
     // `cargo run -- grant-premium <username> [days]`: gift Premium (for beta testers; no payments yet).
     // Use 0 days to take it away.
     if std::env::args().nth(1).as_deref() == Some("grant-premium") {

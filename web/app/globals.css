@@ -232,3 +232,25 @@ textarea.input { padding: 12px 14px; min-height: 96px; resize: vertical; }
 .skin-preview i { display: block; height: 8px; border-radius: 4px; }
 @media (max-width: 520px) { .skins { grid-template-columns: 1fr; } }
 .chip-accent { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* Pop-up dialogs */
+.dialog {
+  width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  border: 1px solid var(--border); border-radius: 18px; padding: 22px;
+  background: var(--surface); color: var(--text);
+}
+.dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+
+/* Small text buttons (Report, Remove) */
+.link-btn {
+  background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--muted);
+}
+.link-btn:hover { color: var(--text); text-decoration: underline; }
+.link-btn.danger:hover { color: var(--bad); }
+
+/* Moderation */
+.mod-item { border-top: 1px solid var(--border); padding-top: 14px; }
+.mod-item:first-child { border-top: 0; padding-top: 0; }
+.quote { border-left: 3px solid var(--border-strong); padding: 4px 12px; margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote.removed { opacity: 0.6; text-decoration: line-through; }
+.stat-row { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; }

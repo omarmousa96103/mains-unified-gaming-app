@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import ReportButton from "@/components/ReportButton";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import PostCard from "@/components/PostCard";
@@ -103,6 +104,7 @@ function ProfileView() {
             ))}
             {friends && <span className="chip">Friends</span>}
             {!profile.is_self && profile.follows_you && !profile.is_following && <span className="chip">Follows you</span>}
+            {!profile.is_self && <ReportButton targetType="user" username={profile.username} label="Report player" />}
           </div>
           {profile.bio && <p style={{ margin: 0, maxWidth: 640 }}>{profile.bio}</p>}
           {profile.linked.length > 0 && (

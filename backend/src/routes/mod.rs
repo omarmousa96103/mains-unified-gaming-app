@@ -6,6 +6,7 @@ mod games;
 mod ladders;
 mod links;
 mod messages;
+mod moderation;
 pub mod notifications;
 pub mod posts;
 mod profiles;
@@ -71,6 +72,22 @@ pub fn router(state: AppState) -> Router {
         .route("/conversations", get(messages::list).post(messages::start))
         .route("/conversations/{id}/messages", get(messages::messages).post(messages::send))
         .route("/conversations/{id}/read", post(messages::mark_read))
+        // Moderation
+        .route("/communities/{slug}/mod-application", post(moderation::apply))
+        .route("/me/mod-applications", get(moderation::my_applications))
+        .route("/me/mod-applications/{id}", axum::routing::delete(moderation::withdraw))
+        .route("/me/moderating", get(moderation::moderating))
+        .route("/reports", post(moderation::report))
+        .route("/moderation/reports", get(moderation::reports))
+        .route("/moderation/reports/{id}/resolve", post(moderation::resolve))
+        .route("/communities/{slug}/bans", get(moderation::bans).post(moderation::ban))
+        .route("/communities/{slug}/bans/{username}", axum::routing::delete(moderation::unban))
+        .route("/comments/{id}", axum::routing::delete(moderation::delete_comment))
+        .route("/chat/{id}", axum::routing::delete(moderation::delete_chat))
+        .route("/admin/mod-applications", get(moderation::review_list))
+        .route("/admin/mod-applications/{id}/decide", post(moderation::decide))
+        .route("/admin/communities/{slug}/moderators/{username}", axum::routing::delete(moderation::remove_moderator))
+        .route("/admin/users/{username}/ban", post(moderation::admin_ban).delete(moderation::admin_unban))
         // Ladders
         .route("/ladders/{slug}", get(ladders::get_ladder))
         // Games and Top 4

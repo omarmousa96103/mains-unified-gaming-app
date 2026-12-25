@@ -51,6 +51,8 @@ pub struct Me {
     pub skin: String,
     pub is_premium: bool,
     pub is_admin: bool,
+    /// Moderates at least one community (shows the Moderation page).
+    pub moderates: bool,
     pub is_minor: bool,
     pub email_verified: bool,
     pub onboarding_completed: bool,
@@ -156,8 +158,8 @@ pub async fn login(
         return Err(AppError::bad("TOO_MANY_ATTEMPTS", "Too many wrong tries. Wait 15 minutes and try again."));
     }
 
-    let row: Option<(Uuid, Option<String>)> = sqlx::query_as(
-        "SELECT id, password_hash FROM users WHERE email = $1 AND banned_at IS NULL",
+    let row: Option<(Uuid, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, password_hash, banned_at IS NOT NULL FROM users WHERE email = $1",
     )
     .bind(&email)
     .fetch_optional(&state.db)
@@ -166,14 +168,18 @@ pub async fn login(
     // Same message whether the email or the password is wrong, so attackers can't tell which.
     let wrong = || AppError::bad("WRONG_CREDENTIALS", "Wrong email or password");
     let ok = match &row {
-        Some((_, Some(hash))) => auth::verify_password(&body.password, hash),
+        Some((_, Some(hash), _)) => auth::verify_password(&body.password, hash),
         _ => false,
     };
     if !ok {
         sqlx::query("INSERT INTO login_failures (email) VALUES ($1)").bind(&email).execute(&state.db).await?;
         return Err(wrong());
     }
-    let (user_id, _) = row.expect("checked above");
+    let (user_id, _, banned) = row.expect("checked above");
+    // Only say "suspended" after the right password, so this can't be used to probe accounts.
+    if banned {
+        return Err(AppError::Forbidden("This account is suspended for breaking the rules"));
+    }
     sqlx::query("DELETE FROM login_failures WHERE email = $1").bind(&email).execute(&state.db).await?;
 
     // Logging in during the 30-day deletion window cancels the deletion.
@@ -206,6 +212,7 @@ async fn load_me(state: &AppState, user_id: Uuid) -> AppResult<Me> {
                 dm_privacy, activity_visibility, theme,
                 CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin,
                 is_premium(id) AS is_premium, is_admin,
+                EXISTS (SELECT 1 FROM community_members m WHERE m.user_id = users.id AND m.role IN ('moderator', 'admin')) AS moderates,
                 (birth_date > (current_date - interval '18 years')) AS is_minor,
                 (email_verified_at IS NOT NULL) AS email_verified,
                 (onboarding_completed_at IS NOT NULL) AS onboarding_completed,

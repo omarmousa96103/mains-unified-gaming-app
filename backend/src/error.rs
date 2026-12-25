@@ -23,6 +23,10 @@ pub enum AppError {
     #[error("{0}")]
     NotFound(&'static str),
 
+    /// Signed in, but not allowed to do this.
+    #[error("{0}")]
+    Forbidden(&'static str),
+
     #[error("{message}")]
     Conflict { code: &'static str, message: String },
 
@@ -52,6 +56,7 @@ impl IntoResponse for AppError {
             AppError::BadRequest { code, .. } => (StatusCode::BAD_REQUEST, *code),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
+            AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "FORBIDDEN"),
             AppError::Conflict { code, .. } => (StatusCode::CONFLICT, *code),
             AppError::Internal(err) => {
                 tracing::error!(error = ?err, "internal error");
