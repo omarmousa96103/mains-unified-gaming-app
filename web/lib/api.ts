@@ -209,7 +209,7 @@ export type Notification = {
   id: string;
   kind:
     | "follow" | "post_like" | "comment" | "message" | "friend_online" | "daily_rank" | "badge_won"
-    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban";
+    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban" | "review_like";
   actor: Author | null;
   post_id: string | null;
   post_snippet: string | null;
@@ -312,3 +312,42 @@ export async function uploadPicture(file: File, purpose: "avatar" | "banner" | "
   if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? "UPLOAD_FAILED", data?.error?.message ?? "Upload failed");
   return data as Uploaded;
 }
+
+export type GameLog = {
+  id: string;
+  author: Author;
+  game: GameRef;
+  playthrough: "first" | "replay";
+  status: "completed" | "dropped";
+  platform: string | null;
+  rating: number | null; // 1-10 = half stars
+  review: string | null;
+  spoilers: boolean;
+  finished_on: string; // YYYY-MM-DD
+  like_count: number;
+  liked_by_me: boolean;
+  mine: boolean;
+  verified_minutes: number | null;
+  created_at: string;
+};
+
+export type ReviewsPage = {
+  items: GameLog[];
+  next_cursor: string | null;
+  histogram: number[];
+  average: number | null;
+  ratings: number;
+  logs: number;
+  my_logs: GameLog[];
+};
+
+export type Diary = { items: GameLog[]; next_cursor: string | null; total: number; this_year: number };
+
+export const LOG_PLATFORMS: [string, string][] = [
+  ["psn", "PlayStation"],
+  ["xbox", "Xbox"],
+  ["steam", "PC"],
+  ["switch", "Switch"],
+  ["mobile", "Mobile"],
+  ["other", "Other"],
+];

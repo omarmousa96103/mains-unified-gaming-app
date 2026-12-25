@@ -88,6 +88,7 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Pictures | `POST /uploads` (avatar, banner, post, poster), `PUT /me/avatar`, `PUT /me/banner`, `PUT /me/top4/{position}/poster` |
 | Email | `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Discover | `GET /users/search?q=`, `GET /communities/popular`, `GET /activity` |
+| Game logs & reviews | `POST /games/{slug}/logs`, `GET /games/{slug}/reviews`, `PATCH/DELETE /logs/{id}`, `POST/DELETE /logs/{id}/like`, `GET /users/{username}/logs` |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
 Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.

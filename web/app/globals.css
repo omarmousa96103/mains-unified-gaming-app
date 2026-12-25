@@ -328,3 +328,24 @@ html[data-font="xlarge"] body { zoom: 1.25; }
 .dm-bubble.unread .name { font-weight: 700; }
 .dm-bubble .name { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .desktop-only { display: none; } }
+
+/* Star ratings */
+.stars { color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
+.star-input { display: flex; align-items: center; }
+.star-slot { position: relative; width: 36px; height: 36px; display: inline-block; }
+.star-glyph {
+  position: absolute; inset: 0; display: grid; place-items: center; font-size: 32px; line-height: 1; pointer-events: none;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.star-slot .half { position: absolute; top: 0; bottom: 0; width: 50%; background: none; border: 0; padding: 0; cursor: pointer; z-index: 1; }
+.star-slot .half.left { left: 0; }
+.star-slot .half.right { right: 0; }
+.star-slot .half:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+
+/* Reviews */
+.spoiler-cover { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.hist { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; align-items: end; height: 56px; }
+.hist span { background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; opacity: 0.85; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice button { padding: 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.choice button[aria-checked="true"] { border-color: var(--accent); }

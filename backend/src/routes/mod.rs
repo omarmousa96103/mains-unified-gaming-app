@@ -8,6 +8,7 @@ pub use email_auth::send_verification;
 mod games;
 pub mod ladders;
 mod links;
+mod logs;
 mod messages;
 mod moderation;
 pub mod notifications;
@@ -110,6 +111,12 @@ pub fn router(state: AppState) -> Router {
         // Games and Top 4
         .route("/games/search", get(games::search))
         .route("/games/{slug}", get(games::get_game))
+        // Game logs and reviews
+        .route("/games/{slug}/logs", post(logs::create))
+        .route("/games/{slug}/reviews", get(logs::game_reviews))
+        .route("/logs/{id}", axum::routing::patch(logs::update).delete(logs::delete))
+        .route("/logs/{id}/like", post(logs::like).delete(logs::unlike))
+        .route("/users/{username}/logs", get(logs::diary))
         .route("/me/top4", get(top4::get_top4).put(top4::put_top4));
 
     // Without R2, uploaded pictures are served from the local folder at /media.

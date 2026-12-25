@@ -10,14 +10,16 @@ import { Cover } from "@/components/GameTile";
 import PostCard, { Avatar } from "@/components/PostCard";
 import {
   api, ApiError, platformName, timeAgo, wsUrl,
-  uploadPicture, type Uploaded,
+  uploadPicture, type Uploaded, type GameLog, type ReviewsPage,
   type ChatMessage, type CommunityPage, type GamePage, type Ladder, type Page, type Post,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import Dialog from "@/components/Dialog";
+import LogDialog from "@/components/LogDialog";
+import LogCard from "@/components/LogCard";
 import ReportButton from "@/components/ReportButton";
 
-type Tab = "posts" | "chat" | "top";
+type Tab = "posts" | "reviews" | "chat" | "top";
 
 export default function GameCommunityPage() {
   return (
@@ -35,6 +37,16 @@ function GameCommunity() {
   const [tab, setTab] = useState<Tab>("posts");
   const [busy, setBusy] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [reviews, setReviews] = useState<ReviewsPage | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const [editing, setEditing] = useState<GameLog | null>(null);
+  const { me } = useAuth();
+  const loadReviews = useCallback(() => {
+    api<ReviewsPage>(`/games/${slug}/reviews`).then(setReviews).catch(() => {});
+  }, [slug]);
+  useEffect(() => {
+    loadReviews();
+  }, [loadReviews]);
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +89,18 @@ function GameCommunity() {
                 {[year ? String(year) : null, game.genres.slice(0, 3).join(", ") || null].filter(Boolean).join(" · ")}
               </span>
             </div>
+            <div className="row" style={{ gap: 8 }}>
+            {me && (
+              <button
+                className="btn"
+                onClick={() => {
+                  setEditing(null);
+                  setLogOpen(true);
+                }}
+              >
+                {reviews?.my_logs.length ? "Log again" : "Log it"}
+              </button>
+            )}
             {community.banned ? (
               <span className="chip">You&apos;re banned from this community</span>
             ) : (
@@ -89,6 +113,7 @@ function GameCommunity() {
                 {community.is_member ? "Joined ✓" : "Join community"}
               </button>
             )}
+            </div>
           </div>
           <div className="row small" style={{ gap: 16 }}>
             <span>
@@ -104,6 +129,12 @@ function GameCommunity() {
                 <strong>{Math.round(game.critic_rating)}</strong>
                 <span className="muted">/100 critics</span>
               </span>
+            )}
+            {reviews && reviews.ratings > 0 && (
+              <button className="link-btn" style={{ fontSize: 14, color: "var(--text)" }} onClick={() => setTab("reviews")}>
+                <span className="stars">★</span> <strong>{reviews.average?.toFixed(1)}</strong>
+                <span className="muted"> /5 on Mains ({reviews.ratings})</span>
+              </button>
             )}
             {game.user_rating != null && (
               <span>
@@ -154,6 +185,7 @@ function GameCommunity() {
       <div className="row" role="tablist" aria-label="Community sections" style={{ gap: 8 }}>
         {([
           ["posts", "Posts"],
+          ["reviews", reviews?.logs ? `Reviews` : "Reviews"],
           ["chat", "Live chat"],
           ["top", "Top players"],
         ] as [Tab, string][]).map(([id, label]) => (
@@ -171,6 +203,30 @@ function GameCommunity() {
       </div>
 
       {tab === "posts" && <Posts slug={slug} isMember={community.is_member} onJoin={toggleJoin} />}
+      {tab === "reviews" && (
+        <Reviews
+          data={reviews}
+          onEdit={(l) => {
+            setEditing(l);
+            setLogOpen(true);
+          }}
+          onChange={loadReviews}
+          onLog={me ? () => { setEditing(null); setLogOpen(true); } : undefined}
+        />
+      )}
+      <LogDialog
+        open={logOpen}
+        onClose={() => setLogOpen(false)}
+        gameSlug={slug}
+        gameTitle={game.title}
+        platforms={game.platforms}
+        existing={editing}
+        isReplayLikely={!!reviews?.my_logs.length}
+        onSaved={() => {
+          loadReviews();
+          setTab("reviews");
+        }}
+      />
       {tab === "chat" && <Chat slug={slug} isMember={community.is_member} canModerate={community.can_moderate} />}
       {tab === "top" && <TopPlayers slug={slug} platforms={game.platforms} />}
     </div>
@@ -549,5 +605,84 @@ function ModRow({ community, onChange }: { community: CommunityPage; onChange: (
         </form>
       </Dialog>
     </>
+  );
+}
+
+// Reviews tab: rating spread, your own logs, then everyone's written reviews.
+function Reviews({
+  data,
+  onEdit,
+  onChange,
+  onLog,
+}: {
+  data: ReviewsPage | null;
+  onEdit: (l: GameLog) => void;
+  onChange: () => void;
+  onLog?: () => void;
+}) {
+  const [sort, setSort] = useState<"recent" | "popular">("recent");
+  const [items, setItems] = useState<GameLog[] | null>(null);
+  const { slug } = useParams<{ slug: string }>();
+  useEffect(() => {
+    // Your own logs are listed above, so leave them out here.
+    if (sort === "recent") setItems(data ? data.items.filter((l) => !l.mine) : null);
+    else api<ReviewsPage>(`/games/${slug}/reviews?sort=popular`).then((r) => setItems(r.items.filter((l) => !l.mine)));
+  }, [sort, data, slug]);
+  if (!data) return <p className="muted">Loading…</p>;
+  const max = Math.max(1, ...data.histogram);
+  return (
+    <div className="stack" style={{ gap: 14 }}>
+      <div className="card row" style={{ gap: 24, alignItems: "flex-end" }}>
+        <div className="stack" style={{ gap: 2 }}>
+          <span style={{ fontSize: 34, fontWeight: 800, fontFamily: "Space Grotesk" }}>{data.average ? data.average.toFixed(1) : "–"}</span>
+          <span className="muted small">
+            {data.ratings} {data.ratings === 1 ? "rating" : "ratings"} · {data.logs} {data.logs === 1 ? "log" : "logs"}
+          </span>
+        </div>
+        <div className="stack" style={{ gap: 4, flex: "1 1 200px", maxWidth: 320 }}>
+          <div className="hist" aria-label="Ratings from half a star to five stars">
+            {data.histogram.map((n, i) => (
+              <span key={i} style={{ height: `${(n / max) * 100}%` }} title={`${(i + 1) / 2} stars: ${n}`} />
+            ))}
+          </div>
+          <div className="row muted" style={{ justifyContent: "space-between", fontSize: 11 }}>
+            <span>½★</span>
+            <span>5★</span>
+          </div>
+        </div>
+        {onLog && (
+          <button className="btn btn-primary" onClick={onLog} style={{ marginLeft: "auto" }}>
+            {data.my_logs.length ? "Log a replay" : "Log it"}
+          </button>
+        )}
+      </div>
+      {data.my_logs.length > 0 && (
+        <section className="stack" style={{ gap: 10 }}>
+          <h2>Your logs</h2>
+          {data.my_logs.map((l) => (
+            <LogCard key={l.id + l.created_at} log={l} onEdit={onEdit} onDeleted={onChange} />
+          ))}
+        </section>
+      )}
+      <section className="stack" style={{ gap: 10 }}>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h2>Reviews</h2>
+          <div className="row" style={{ gap: 6 }}>
+            {(["recent", "popular"] as const).map((s) => (
+              <button key={s} className={sort === s ? "chip chip-accent" : "chip"} style={{ cursor: "pointer" }} onClick={() => setSort(s)}>
+                {s === "recent" ? "Newest" : "Most liked"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {items === null ? (
+          <p className="muted">Loading…</p>
+        ) : items.length === 0 ? (
+          <div className="card muted">No written reviews yet. Finished it? Log it and say what you thought.</div>
+        ) : (
+          items.map((l) => <LogCard key={l.id} log={l} onEdit={onEdit} onDeleted={onChange} />)
+        )}
+      </section>
+    </div>
   );
 }

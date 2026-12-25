@@ -47,6 +47,8 @@ function text(n: Notification) {
       return "reviewed your moderator application. It wasn't accepted this time.";
     case "content_removed":
       return "removed something you posted for breaking the rules.";
+    case "review_like":
+      return `liked your review of ${n.data.game_title}`;
     case "community_ban":
       return "banned you from a community for breaking the rules.";
     default:
