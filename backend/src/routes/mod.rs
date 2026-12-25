@@ -1,7 +1,9 @@
 //! All API routes, mounted under `/api/v1`.
 
 mod accounts;
+mod communities;
 mod games;
+mod profiles;
 mod top4;
 
 use axum::{
@@ -28,7 +30,16 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/register", post(accounts::register))
         .route("/auth/login", post(accounts::login))
         .route("/auth/logout", post(accounts::logout))
-        .route("/me", get(accounts::me))
+        .route("/me", get(accounts::me).patch(profiles::update_me))
+        .route("/me/onboarding/complete", post(profiles::complete_onboarding))
+        // Profiles and follows
+        .route("/users/{username}", get(profiles::get_profile))
+        .route("/users/{username}/follow", post(profiles::follow).delete(profiles::unfollow))
+        .route("/users/{username}/followers", get(profiles::followers))
+        .route("/users/{username}/following", get(profiles::following))
+        // Communities
+        .route("/me/communities", get(communities::my_communities))
+        .route("/communities/{slug}/membership", post(communities::join).delete(communities::leave))
         // Games and Top 4
         .route("/games/search", get(games::search))
         .route("/games/{slug}", get(games::get_game))

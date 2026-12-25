@@ -84,6 +84,22 @@ pub fn session_cookie(value: String, secure: bool, max_age: Duration) -> Cookie<
         .build()
 }
 
+/// For pages anyone can see (like profiles) that show a bit more to signed-in users.
+/// `MaybeUser(None)` means a visitor who isn't signed in.
+pub struct MaybeUser(pub Option<CurrentUser>);
+
+impl FromRequestParts<AppState> for MaybeUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        match CurrentUser::from_request_parts(parts, state).await {
+            Ok(user) => Ok(MaybeUser(Some(user))),
+            Err(AppError::Unauthorized) => Ok(MaybeUser(None)),
+            Err(other) => Err(other),
+        }
+    }
+}
+
 /// The signed-in user, available to any handler that asks for it.
 #[derive(Debug, Clone)]
 #[allow(dead_code)] // is_admin is used by the admin routes coming next

@@ -91,22 +91,27 @@ pub async fn register(
         ));
     }
     let today = OffsetDateTime::now_utc().date();
-    if age_on(body.birth_date, today) < MIN_AGE {
+    let age = age_on(body.birth_date, today);
+    if age < MIN_AGE {
         return Err(AppError::bad("TOO_YOUNG", "You must be at least 13 to use Mains"));
     }
+    // Players under 18 start with the safer settings: DMs and activity for friends only.
+    let (dm_privacy, activity_visibility) = if age < 18 { ("friends", "friends") } else { ("people_i_follow", "followers") };
 
     let password_hash = auth::hash_password(&body.password)?;
     let display_name = body.display_name.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| username.clone());
 
     let inserted: Result<(Uuid,), sqlx::Error> = sqlx::query_as(
-        "INSERT INTO users (username, display_name, email, password_hash, birth_date)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO users (username, display_name, email, password_hash, birth_date, dm_privacy, activity_visibility)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(&username)
     .bind(display_name.trim())
     .bind(&email)
     .bind(&password_hash)
     .bind(body.birth_date)
+    .bind(dm_privacy)
+    .bind(activity_visibility)
     .fetch_one(&state.db)
     .await;
 
