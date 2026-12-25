@@ -2,8 +2,9 @@
 
 // Edit profile, privacy and theme. Saves with PATCH /me.
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import LinkedAccounts from "@/components/LinkedAccounts";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
@@ -77,6 +78,10 @@ function Settings() {
           <input className="input" maxLength={30} placeholder="e.g. he/him" value={form.pronouns} onChange={set("pronouns")} />
         </label>
       </div>
+
+      <Suspense>
+        <LinkedAccounts />
+      </Suspense>
 
       <div className="card stack">
         <h2>Privacy</h2>

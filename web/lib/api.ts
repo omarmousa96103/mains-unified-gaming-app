@@ -63,7 +63,102 @@ export type Game = {
   slug: string;
   cover_url: string | null;
   platforms: string[];
+  release_year: number | null;
+  total_rating: number | null;
 };
+
+export type GamePage = Game & {
+  summary: string | null;
+  storyline: string | null;
+  genres: string[];
+  platform_names: string[];
+  release_date: string | null;
+  user_rating: number | null;
+  user_rating_count: number;
+  critic_rating: number | null;
+  critic_rating_count: number;
+  total_rating_count: number;
+  from_igdb: boolean;
+  community_id: string | null;
+  member_count: number;
+  is_member: boolean;
+  my_role: string | null;
+};
+
+export type Author = { username: string; display_name: string; avatar_url: string | null };
+
+export type CommunityPage = {
+  slug: string;
+  title: string;
+  cover_url: string | null;
+  about: string;
+  member_count: number;
+  in_chat: number;
+  moderators: Author[];
+  is_member: boolean;
+  my_role: string | null;
+};
+
+export type Post = {
+  id: string;
+  author: Author;
+  community: { slug: string; title: string } | null;
+  body: string;
+  like_count: number;
+  comment_count: number;
+  liked_by_me: boolean;
+  can_delete: boolean;
+  created_at: string;
+};
+
+export type Comment = { id: string; author: Author; parent_id: string | null; body: string; created_at: string };
+
+export type ChatMessage = { id: string; community_slug: string; sender: Author; body: string; created_at: string };
+
+export type Page<T> = { items: T[]; next_cursor: string | null };
+
+export type LadderEntry = { rank: number; username: string; display_name: string; avatar_url: string | null; value: number };
+
+export type Ladder = {
+  game_title: string;
+  game_slug: string;
+  platforms: string[];
+  platform: string;
+  period: "month" | "all";
+  metric: "hours" | "trophies";
+  season_ends_at: string | null;
+  entries: LadderEntry[];
+  me: LadderEntry | null;
+};
+
+export type Link = {
+  id: string;
+  platform: "steam" | "psn" | "xbox";
+  gamertag: string | null;
+  avatar_url: string | null;
+  show_publicly: boolean;
+  last_sync_error: string | null;
+  last_synced_at: string | null;
+};
+
+/** WebSocket address for live chat (same server as the API). */
+export function wsUrl(path: string) {
+  return API_URL.replace(/^http/, "ws") + path;
+}
+
+export function platformName(p: string) {
+  return p === "psn" ? "PlayStation" : p === "xbox" ? "Xbox" : p === "steam" ? "PC" : p;
+}
+
+/** "3 h ago", "just now", "Dec 2" */
+export function timeAgo(iso: string) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric" });
+}
 
 export type TopGame = { position: number; game_id: string; title: string; slug: string; cover_url: string | null };
 
@@ -88,6 +183,7 @@ export type Profile = {
   member_since: string;
   roles: { admin: boolean; moderator_of: string[]; premium: boolean; verified: boolean };
   top4: { position: number; title: string; slug: string; cover_url: string | null }[];
+  linked: { platform: string; gamertag: string | null }[];
   followers_count: number;
   following_count: number;
   is_self: boolean;

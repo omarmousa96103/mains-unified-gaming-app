@@ -5,11 +5,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { gameColor, shortTitle } from "@/components/GameTile";
-import { api, ApiError, type Game, type TopGame } from "@/lib/api";
+import { Cover, gameColor } from "@/components/GameTile";
+import { api, ApiError, platformName, type Game, type TopGame } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-type Picked = { id: string; title: string; slug: string };
+type Picked = { id: string; title: string; slug: string; cover_url: string | null };
 
 export default function Onboarding() {
   return (
@@ -30,7 +30,7 @@ function TopFourPicker() {
 
   // Load the current Top 4 so this page also works for editing.
   useEffect(() => {
-    api<TopGame[]>("/me/top4").then((top) => setPicked(top.map((t) => ({ id: t.game_id, title: t.title, slug: t.slug }))));
+    api<TopGame[]>("/me/top4").then((top) => setPicked(top.map((t) => ({ id: t.game_id, title: t.title, slug: t.slug, cover_url: t.cover_url }))));
   }, []);
 
   // Search as you type, with a short pause so we don't call the API on every key.
@@ -86,7 +86,15 @@ function TopFourPicker() {
         {[0, 1, 2, 3].map((i) => {
           const g = picked[i];
           return g ? (
-            <div key={g.id} className="tile" style={{ background: gameColor(g.slug) }}>
+            <div
+              key={g.id}
+              className="tile"
+              style={{
+                background: g.cover_url
+                  ? `linear-gradient(transparent 40%, rgba(0,0,0,.8)), url(${g.cover_url}) center / cover`
+                  : gameColor(g.slug),
+              }}
+            >
               <span style={{ fontSize: 15 }}>#{i + 1}</span>
               <span className="stack" style={{ gap: 10 }}>
                 <span style={{ fontSize: 20, lineHeight: 1.15 }}>{g.title}</span>
@@ -133,7 +141,7 @@ function TopFourPicker() {
             return (
               <button
                 key={g.id}
-                onClick={() => toggle({ id: g.id, title: g.title, slug: g.slug })}
+                onClick={() => toggle({ id: g.id, title: g.title, slug: g.slug, cover_url: g.cover_url })}
                 aria-pressed={on}
                 disabled={!on && full}
                 className="card row"
@@ -147,18 +155,12 @@ function TopFourPicker() {
                   opacity: !on && full ? 0.5 : 1,
                 }}
               >
-                <span
-                  style={{
-                    width: 48, height: 64, flex: "none", borderRadius: 8, background: gameColor(g.slug), color: "#fff",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontFamily: "Space Grotesk", fontWeight: 700, fontSize: 13,
-                  }}
-                >
-                  {shortTitle(g.title)}
-                </span>
+                <Cover title={g.title} slug={g.slug} url={g.cover_url} />
                 <span className="stack" style={{ gap: 4, flex: 1, minWidth: 0 }}>
                   <span style={{ fontWeight: 600 }}>{g.title}</span>
-                  <span className="muted small">{g.platforms.map(platformName).join(" · ") || "—"}</span>
+                  <span className="muted small">
+                    {[g.release_year, g.platforms.map(platformName).join(" · ")].filter(Boolean).join(" · ") || "—"}
+                  </span>
                 </span>
                 <span
                   aria-hidden="true"
@@ -200,8 +202,4 @@ function TopFourPicker() {
       </div>
     </div>
   );
-}
-
-function platformName(p: string) {
-  return p === "psn" ? "PlayStation" : p === "xbox" ? "Xbox" : p === "steam" ? "PC" : p;
 }

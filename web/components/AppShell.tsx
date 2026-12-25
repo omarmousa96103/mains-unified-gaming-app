@@ -29,6 +29,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const links = [
     { href: "/home", label: "Home" },
+    { href: "/games", label: "Games" },
     { href: `/u/${me.username}`, label: "Profile" },
     { href: "/onboarding", label: "Edit Top 4" },
     { href: "/settings", label: "Settings" },

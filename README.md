@@ -76,9 +76,24 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Top 4 | `GET /me/top4`, `PUT /me/top4` (joins communities automatically) |
 | Profiles | `GET /users/{username}`, `PATCH /me`, `POST /me/onboarding/complete` |
 | Follows | `POST/DELETE /users/{username}/follow`, `GET /users/{username}/followers`, `/following` |
-| Communities | `GET /me/communities`, `POST/DELETE /communities/{slug}/membership` |
+| Communities | `GET /me/communities`, `POST/DELETE /communities/{slug}/membership`, `GET /communities/{slug}` |
+| Posts | `GET /feed`, `GET /communities/{slug}/posts`, `POST /posts`, `DELETE /posts/{id}`, likes, comments |
+| Live chat | `GET/POST /communities/{slug}/chat`, WebSocket `/communities/{slug}/chat/ws` |
+| Linked accounts | `GET /me/links`, Steam sign-in (`/links/steam/start`), sync now, show/hide, disconnect |
+| Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
-Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home, public profile (`/u/{username}`), settings (profile, privacy, theme). Dark and light mode.
+Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), settings (profile, linked accounts, privacy, theme). Dark and light mode, works on phones.
+
+## Optional keys
+
+Add these to `backend/.env` to switch features on (see the Notion to-do list for how to get them):
+
+| Key | Turns on |
+|---|---|
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | The full game catalog: descriptions, release dates, platforms, ratings, cover art. Imports in the background on start and daily; or run `cargo run -- sync-games` once. |
+| `STEAM_API_KEY` | Steam playtime and achievements sync (linking works without it). |
+
+Without keys the app still runs with the sample games from `seeds/dev_games.sql`.
 
 ## A map of the Rust code (for React developers)
 

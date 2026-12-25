@@ -1,5 +1,7 @@
-// A game "cover" tile. Until we pull real cover art from the game catalog,
-// each game gets a steady colour picked from its slug.
+// A game cover tile. Uses the real cover art from the catalog when we have it,
+// otherwise a steady colour picked from the game's slug.
+
+import Link from "next/link";
 
 const COLORS = ["#5A4A1E", "#7A1E1E", "#2A3E8A", "#8A2A6E", "#8A2A35", "#1E5A6E", "#1E6E3E", "#4A2A6E", "#3E4A5A", "#3E6E2A"];
 
@@ -15,11 +17,45 @@ export function shortTitle(title: string) {
   return words.map((w) => (/^\d+$/.test(w) ? w : w[0])).join("").slice(0, 4).toUpperCase();
 }
 
-export default function GameTile({ title, slug, label }: { title: string; slug: string; label?: string }) {
+/** Small square-ish cover used in lists. */
+export function Cover({ title, slug, url, size = 48 }: { title: string; slug: string; url?: string | null; size?: number }) {
+  const style = { width: size, height: Math.round(size * 1.33), borderRadius: 8, flex: "none" as const };
+  if (url) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" style={{ ...style, objectFit: "cover", background: "var(--surface-2)" }} />;
+  }
   return (
-    <div className="tile" style={{ background: gameColor(slug) }}>
+    <span
+      aria-hidden="true"
+      style={{
+        ...style, background: gameColor(slug), color: "#fff", display: "flex", alignItems: "center",
+        justifyContent: "center", fontFamily: "Space Grotesk", fontWeight: 700, fontSize: Math.max(11, size / 3.7),
+      }}
+    >
+      {shortTitle(title)}
+    </span>
+  );
+}
+
+export default function GameTile({
+  title, slug, label, coverUrl, href,
+}: { title: string; slug: string; label?: string; coverUrl?: string | null; href?: string }) {
+  const tile = (
+    <div
+      className="tile"
+      style={{
+        background: coverUrl ? `linear-gradient(transparent 45%, rgba(0,0,0,.75)), url(${coverUrl}) center / cover` : gameColor(slug),
+      }}
+    >
       <span style={{ fontSize: 13 }}>{label}</span>
       <span style={{ fontSize: 20, lineHeight: 1.15 }}>{title}</span>
     </div>
+  );
+  return href ? (
+    <Link href={href} style={{ textDecoration: "none" }} aria-label={title}>
+      {tile}
+    </Link>
+  ) : (
+    tile
   );
 }

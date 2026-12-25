@@ -1,0 +1,406 @@
+"use client";
+
+// A game's page and its community: details, join/leave, posts, live chat, top players.
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import AppShell from "@/components/AppShell";
+import { Cover } from "@/components/GameTile";
+import PostCard, { Avatar } from "@/components/PostCard";
+import {
+  api, ApiError, platformName, timeAgo, wsUrl,
+  type ChatMessage, type CommunityPage, type GamePage, type Ladder, type Page, type Post,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+type Tab = "posts" | "chat" | "top";
+
+export default function GameCommunityPage() {
+  return (
+    <AppShell>
+      <GameCommunity />
+    </AppShell>
+  );
+}
+
+function GameCommunity() {
+  const { slug } = useParams<{ slug: string }>();
+  const [game, setGame] = useState<GamePage | null>(null);
+  const [community, setCommunity] = useState<CommunityPage | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [tab, setTab] = useState<Tab>("posts");
+  const [busy, setBusy] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [g, c] = await Promise.all([api<GamePage>(`/games/${slug}`), api<CommunityPage>(`/communities/${slug}`)]);
+      setGame(g);
+      setCommunity(c);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setNotFound(true);
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function toggleJoin() {
+    if (!community) return;
+    setBusy(true);
+    await api(`/communities/${slug}/membership`, { method: community.is_member ? "DELETE" : "POST" });
+    await load();
+    setBusy(false);
+  }
+
+  if (notFound) return <p className="muted">We couldn&apos;t find that game.</p>;
+  if (!game || !community) return <p className="muted">Loading…</p>;
+
+  const year = game.release_year ?? null;
+  const description = game.summary ?? "";
+  const longDescription = description.length > 320;
+
+  return (
+    <div className="stack" style={{ gap: 24, maxWidth: 1100 }}>
+      <section className="card" style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <Cover title={game.title} slug={game.slug} url={game.cover_url} size={132} />
+        <div className="stack" style={{ gap: 10, flex: "1 1 320px", minWidth: 0 }}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div className="stack" style={{ gap: 4 }}>
+              <h1>{game.title}</h1>
+              <span className="muted small">
+                {[year ? String(year) : null, game.genres.slice(0, 3).join(", ") || null].filter(Boolean).join(" · ")}
+              </span>
+            </div>
+            <button
+              className={community.is_member ? "btn" : "btn btn-primary"}
+              onClick={toggleJoin}
+              disabled={busy}
+              aria-pressed={community.is_member}
+            >
+              {community.is_member ? "Joined ✓" : "Join community"}
+            </button>
+          </div>
+          <div className="row small" style={{ gap: 16 }}>
+            <span>
+              <strong>{community.member_count.toLocaleString()}</strong> <span className="muted">members</span>
+            </span>
+            {community.in_chat > 0 && (
+              <span>
+                <strong>{community.in_chat}</strong> <span className="muted">in chat</span>
+              </span>
+            )}
+            {game.critic_rating != null && (
+              <span>
+                <strong>{Math.round(game.critic_rating)}</strong>
+                <span className="muted">/100 critics</span>
+              </span>
+            )}
+            {game.user_rating != null && (
+              <span>
+                <strong>{Math.round(game.user_rating)}</strong>
+                <span className="muted">/100 players ({game.user_rating_count.toLocaleString()})</span>
+              </span>
+            )}
+          </div>
+          {description && (
+            <p style={{ margin: 0, maxWidth: 720, color: "var(--text-2)" }}>
+              {longDescription && !showMore ? description.slice(0, 320).trimEnd() + "…" : description}{" "}
+              {longDescription && (
+                <button
+                  className="small"
+                  style={{ background: "none", border: 0, color: "var(--link)", cursor: "pointer", padding: 0 }}
+                  onClick={() => setShowMore(!showMore)}
+                >
+                  {showMore ? "Show less" : "Read more"}
+                </button>
+              )}
+            </p>
+          )}
+          {game.platform_names.length > 0 && (
+            <div className="row" style={{ gap: 6 }}>
+              {game.platform_names.map((p) => (
+                <span key={p} className="chip">
+                  {p}
+                </span>
+              ))}
+            </div>
+          )}
+          {community.moderators.length > 0 && (
+            <span className="small muted">
+              Moderators:{" "}
+              {community.moderators.map((m, i) => (
+                <span key={m.username}>
+                  {i > 0 && ", "}
+                  <Link href={`/u/${m.username}`}>{m.display_name}</Link>
+                </span>
+              ))}
+            </span>
+          )}
+          {game.from_igdb && <span className="muted" style={{ fontSize: 12 }}>Game info from IGDB.com</span>}
+        </div>
+      </section>
+
+      <div className="row" role="tablist" aria-label="Community sections" style={{ gap: 8 }}>
+        {([
+          ["posts", "Posts"],
+          ["chat", "Live chat"],
+          ["top", "Top players"],
+        ] as [Tab, string][]).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? "btn btn-primary" : "btn"}
+            style={{ borderRadius: 999, minHeight: 40 }}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "posts" && <Posts slug={slug} isMember={community.is_member} onJoin={toggleJoin} />}
+      {tab === "chat" && <Chat slug={slug} isMember={community.is_member} />}
+      {tab === "top" && <TopPlayers slug={slug} platforms={game.platforms} />}
+    </div>
+  );
+}
+
+function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; onJoin: () => void }) {
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<Page<Post>>(`/communities/${slug}/posts`).then((p) => {
+      setPosts(p.items);
+      setCursor(p.next_cursor);
+    });
+  }, [slug]);
+
+  async function more() {
+    if (!cursor) return;
+    const p = await api<Page<Post>>(`/communities/${slug}/posts?cursor=${encodeURIComponent(cursor)}`);
+    setPosts([...(posts ?? []), ...p.items]);
+    setCursor(p.next_cursor);
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    setError(null);
+    try {
+      const post = await api<Post>("/posts", { method: "POST", body: { body: draft, community_slug: slug } });
+      setPosts([post, ...(posts ?? [])]);
+      setDraft("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't post");
+    }
+  }
+
+  return (
+    <div className="stack">
+      {isMember ? (
+        <form className="card stack" style={{ gap: 10 }} onSubmit={submit}>
+          <label className="field">
+            <span style={{ position: "absolute", left: -9999 }}>New post</span>
+            <textarea
+              className="input"
+              maxLength={5000}
+              placeholder="Share a tip, a win or a question…"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              style={{ minHeight: 80 }}
+            />
+          </label>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="muted small">Pictures and clips are coming with uploads.</span>
+            <button className="btn btn-primary" disabled={!draft.trim()}>
+              Post
+            </button>
+          </div>
+          {error && <span className="error">{error}</span>}
+        </form>
+      ) : (
+        <div className="card row" style={{ justifyContent: "space-between" }}>
+          <span className="muted">Join the community to post and chat.</span>
+          <button className="btn btn-primary" onClick={onJoin}>
+            Join
+          </button>
+        </div>
+      )}
+      {posts === null && <p className="muted">Loading…</p>}
+      {posts?.length === 0 && <p className="muted">No posts yet. Be the first!</p>}
+      {posts?.map((p) => (
+        <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
+      ))}
+      {cursor && (
+        <button className="btn" onClick={more}>
+          Load more
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Chat({ slug, isMember }: { slug: string; isMember: boolean }) {
+  const { me } = useAuth();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
+  const [error, setError] = useState<string | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let socket: WebSocket | null = null;
+    let closed = false;
+    let retry: ReturnType<typeof setTimeout>;
+
+    api<ChatMessage[]>(`/communities/${slug}/chat`).then(setMessages);
+
+    // Live updates. Reconnects by itself if the connection drops.
+    function connect() {
+      socket = new WebSocket(wsUrl(`/communities/${slug}/chat/ws`));
+      socket.onopen = () => setStatus("live");
+      socket.onmessage = (e) => {
+        const msg = JSON.parse(e.data) as ChatMessage;
+        setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg].slice(-200)));
+      };
+      socket.onclose = () => {
+        setStatus("offline");
+        if (!closed) retry = setTimeout(connect, 3000);
+      };
+    }
+    connect();
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      socket?.close();
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [messages.length]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    setError(null);
+    try {
+      const msg = await api<ChatMessage>(`/communities/${slug}/chat`, { method: "POST", body: { body: draft } });
+      setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg]));
+      setDraft("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't send");
+    }
+  }
+
+  return (
+    <div className="card" style={{ padding: 0, display: "flex", flexDirection: "column" }}>
+      <div className="row small" style={{ justifyContent: "space-between", padding: "12px 18px", borderBottom: "1px solid var(--border)" }}>
+        <strong>Live chat</strong>
+        <span className="muted" aria-live="polite">
+          {status === "live" ? "● Live" : status === "connecting" ? "Connecting…" : "Reconnecting…"}
+        </span>
+      </div>
+      <div className="stack" style={{ gap: 12, padding: "16px 18px", maxHeight: 460, overflowY: "auto" }}>
+        {messages.length === 0 && <span className="muted small">No messages yet. Say hi!</span>}
+        {messages.map((m) => (
+          <div key={m.id} className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
+            <Avatar name={m.sender.display_name} size={32} />
+            <div className="small" style={{ minWidth: 0 }}>
+              <Link href={`/u/${m.sender.username}`} style={{ color: "var(--text)", fontWeight: 700 }}>
+                {m.sender.display_name}
+              </Link>{" "}
+              <span className="muted">{timeAgo(m.created_at)}</span>
+              <div style={{ fontSize: 14, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.body}</div>
+            </div>
+          </div>
+        ))}
+        <div ref={bottom} />
+      </div>
+      {me && isMember ? (
+        <form className="row" onSubmit={send} style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", flexWrap: "nowrap" }}>
+          <label style={{ flex: 1 }}>
+            <span style={{ position: "absolute", left: -9999 }}>Message</span>
+            <input
+              className="input"
+              style={{ width: "100%" }}
+              maxLength={1000}
+              placeholder="Message the community"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </label>
+          <button className="btn btn-primary">Send</button>
+        </form>
+      ) : (
+        <p className="muted small" style={{ margin: 0, padding: "12px 18px", borderTop: "1px solid var(--border)" }}>
+          Join the community to chat.
+        </p>
+      )}
+      {error && (
+        <p className="error" style={{ margin: 0, padding: "0 18px 12px" }}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TopPlayers({ slug, platforms }: { slug: string; platforms: string[] }) {
+  const [platform, setPlatform] = useState(platforms[0]);
+  const [ladder, setLadder] = useState<Ladder | null>(null);
+
+  useEffect(() => {
+    if (platform) api<Ladder>(`/ladders/${slug}?platform=${platform}`).then(setLadder);
+  }, [slug, platform]);
+
+  if (!platform) return <p className="muted">This game has no ladders (it&apos;s not on PlayStation, Xbox or PC).</p>;
+
+  return (
+    <div className="card stack">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <div className="row" style={{ gap: 6 }}>
+          {platforms.map((p) => (
+            <button
+              key={p}
+              className={p === platform ? "btn btn-primary" : "btn"}
+              style={{ minHeight: 36, padding: "0 12px", fontSize: 13 }}
+              aria-pressed={p === platform}
+              onClick={() => setPlatform(p)}
+            >
+              {platformName(p)}
+            </button>
+          ))}
+        </div>
+        <Link href={`/ladders/${slug}`} className="small">
+          Full ladder →
+        </Link>
+      </div>
+      <span className="muted small">Hours played this month (verified)</span>
+      {ladder?.entries.length === 0 && <p className="muted small" style={{ margin: 0 }}>Nobody on this ladder yet this month.</p>}
+      {ladder?.entries.slice(0, 10).map((e) => (
+        <Link key={e.username} href={`/u/${e.username}`} className="row" style={{ color: "var(--text)", flexWrap: "nowrap" }}>
+          <strong style={{ width: 36, fontFamily: "Space Grotesk" }}>#{e.rank}</strong>
+          <Avatar name={e.display_name} size={30} />
+          <span style={{ flex: 1, fontWeight: 600 }}>{e.display_name}</span>
+          <span className="muted">{(e.value / 60).toFixed(1)} h</span>
+        </Link>
+      ))}
+      {ladder?.season_ends_at && (
+        <span className="muted small">Season ends {timeAgoFuture(ladder.season_ends_at)}</span>
+      )}
+    </div>
+  );
+}
+
+function timeAgoFuture(iso: string) {
+  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
+  return days <= 1 ? "today" : `in ${days} days`;
+}

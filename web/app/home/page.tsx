@@ -5,8 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
-import { api, type MyCommunity, type TopGame } from "@/lib/api";
+import PostCard from "@/components/PostCard";
+import { api, type MyCommunity, type Page, type Post, type TopGame } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+
+type Filter = "all" | "friends" | "communities";
 
 export default function HomePage() {
   return (
@@ -23,15 +26,28 @@ function Home() {
   const joined = Number(useSearchParams().get("joined") ?? 0);
   const [top4, setTop4] = useState<TopGame[] | null>(null);
   const [communities, setCommunities] = useState<MyCommunity[] | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
 
   useEffect(() => {
     api<TopGame[]>("/me/top4").then(setTop4);
     api<MyCommunity[]>("/me/communities").then(setCommunities);
   }, []);
 
-  async function leave(slug: string) {
-    await api(`/communities/${slug}/membership`, { method: "DELETE" });
-    setCommunities((c) => c?.filter((x) => x.game_slug !== slug) ?? null);
+  useEffect(() => {
+    setPosts(null);
+    api<Page<Post>>(`/feed?filter=${filter}`).then((p) => {
+      setPosts(p.items);
+      setCursor(p.next_cursor);
+    });
+  }, [filter]);
+
+  async function more() {
+    if (!cursor) return;
+    const p = await api<Page<Post>>(`/feed?filter=${filter}&cursor=${encodeURIComponent(cursor)}`);
+    setPosts([...(posts ?? []), ...p.items]);
+    setCursor(p.next_cursor);
   }
 
   return (
@@ -40,52 +56,82 @@ function Home() {
         <h1>Home</h1>
         {joined > 0 && (
           <div className="card" role="status" style={{ borderColor: "var(--accent)" }}>
-            You joined {joined} {joined === 1 ? "community" : "communities"}. Welcome in!
+            You joined {joined} {joined === 1 ? "community" : "communities"}. Welcome in, {me?.display_name}!
           </div>
         )}
-        <div className="card stack">
-          <h2>Hey {me?.display_name}</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            Your feed will show friends&apos; sessions, platinums, ladder moves and community posts. It arrives with the
-            next build, once posts and platform linking are in.
-          </p>
+
+        <div className="row" role="tablist" aria-label="Feed filter" style={{ gap: 8 }}>
+          {([
+            ["all", "Everything"],
+            ["friends", "People I follow"],
+            ["communities", "My communities"],
+          ] as [Filter, string][]).map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={filter === id}
+              className={filter === id ? "btn btn-primary" : "btn"}
+              style={{ borderRadius: 999, minHeight: 40 }}
+              onClick={() => setFilter(id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="stack">
+        {posts === null && <p className="muted">Loading…</p>}
+        {posts?.length === 0 && (
+          <div className="card stack" style={{ gap: 8 }}>
+            <strong>Your feed is empty</strong>
+            <span className="muted">
+              Posts from your communities and from people you follow show up here.{" "}
+              <Link href="/games">Find a game community</Link> or post in one of yours.
+            </span>
+          </div>
+        )}
+        {posts?.map((p) => (
+          <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
+        ))}
+        {cursor && (
+          <button className="btn" onClick={more}>
+            Load more
+          </button>
+        )}
+      </section>
+
+      <aside className="stack" style={{ flex: "1 1 280px", minWidth: 0 }}>
+        <div className="card stack" style={{ gap: 12 }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <h2>Your mains</h2>
+            <h2 style={{ fontSize: 15 }}>Your mains</h2>
             <Link href="/onboarding" className="small">
               Edit
             </Link>
           </div>
-          {top4 && top4.length === 0 && (
-            <p className="muted">
+          {top4?.length === 0 && (
+            <span className="muted small">
               No mains yet. <Link href="/onboarding">Pick your Top 4</Link>
-            </p>
+            </span>
           )}
-          <div className="grid4">
-            {top4?.map((g) => <GameTile key={g.game_id} title={g.title} slug={g.slug} label={`#${g.position}`} />)}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+            {top4?.map((g) => (
+              <GameTile key={g.game_id} title={g.title} slug={g.slug} label={`#${g.position}`} coverUrl={g.cover_url} href={`/g/${g.slug}`} />
+            ))}
           </div>
         </div>
-      </section>
-
-      <aside className="stack" style={{ flex: "1 1 260px", minWidth: 0 }}>
         <div className="card stack" style={{ gap: 12 }}>
           <h2 style={{ fontSize: 15 }}>Your communities</h2>
-          {communities?.length === 0 && <p className="muted small" style={{ margin: 0 }}>None yet.</p>}
+          {communities?.length === 0 && (
+            <span className="muted small">
+              None yet. <Link href="/games">Browse games</Link>
+            </span>
+          )}
           {communities?.map((c) => (
-            <div key={c.community_id} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-              <span className="stack" style={{ gap: 0, minWidth: 0 }}>
-                <span style={{ fontWeight: 600 }}>{c.game_title}</span>
-                <span className="muted small">
-                  {c.member_count.toLocaleString()} {c.member_count === 1 ? "member" : "members"}
-                  {c.source === "top4" ? " · from your Top 4" : ""}
-                </span>
+            <Link key={c.community_id} href={`/g/${c.game_slug}`} className="stack" style={{ gap: 0, color: "var(--text)" }}>
+              <span style={{ fontWeight: 600 }}>{c.game_title}</span>
+              <span className="muted small">
+                {c.member_count.toLocaleString()} {c.member_count === 1 ? "member" : "members"}
               </span>
-              <button className="btn" style={{ minHeight: 34, padding: "0 10px", fontSize: 13 }} onClick={() => leave(c.game_slug)}>
-                Leave
-              </button>
-            </div>
+            </Link>
           ))}
         </div>
       </aside>

@@ -7,7 +7,8 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
-import { api, ApiError, type Profile } from "@/lib/api";
+import PostCard from "@/components/PostCard";
+import { api, ApiError, platformName, type Page, type Post, type Profile } from "@/lib/api";
 
 export default function ProfilePage() {
   return (
@@ -22,6 +23,7 @@ function ProfileView() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [posts, setPosts] = useState<Post[] | null>(null);
 
   useEffect(() => {
     setProfile(null);
@@ -29,6 +31,7 @@ function ProfileView() {
     api<Profile>(`/users/${username}`)
       .then(setProfile)
       .catch((e) => e instanceof ApiError && e.status === 404 && setNotFound(true));
+    api<Page<Post>>(`/users/${username}/posts`).then((p) => setPosts(p.items)).catch(() => setPosts([]));
   }, [username]);
 
   async function toggleFollow() {
@@ -96,6 +99,17 @@ function ProfileView() {
             {!profile.is_self && profile.follows_you && !profile.is_following && <span className="chip">Follows you</span>}
           </div>
           {profile.bio && <p style={{ margin: 0, maxWidth: 640 }}>{profile.bio}</p>}
+          {profile.linked.length > 0 && (
+            <div className="row small" style={{ gap: 6 }}>
+              <span className="muted">Linked</span>
+              {profile.linked.map((l) => (
+                <span key={l.platform} className="chip">
+                  {platformName(l.platform)}
+                  {l.gamertag ? ` · ${l.gamertag}` : ""}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="row" style={{ gap: 24 }}>
             <span>
               <strong>{profile.followers_count}</strong> <span className="muted">followers</span>
@@ -114,10 +128,18 @@ function ProfileView() {
         ) : (
           <div className="grid4">
             {profile.top4.map((g) => (
-              <GameTile key={g.slug} title={g.title} slug={g.slug} label={`#${g.position}`} />
+              <GameTile key={g.slug} title={g.title} slug={g.slug} label={`#${g.position}`} coverUrl={g.cover_url} href={`/g/${g.slug}`} />
             ))}
           </div>
         )}
+      </section>
+
+      <section className="stack">
+        <h2>Posts</h2>
+        {posts?.length === 0 && <p className="muted">No posts yet.</p>}
+        {posts?.map((p) => (
+          <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
+        ))}
       </section>
     </div>
   );
