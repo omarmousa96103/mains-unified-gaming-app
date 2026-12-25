@@ -34,6 +34,8 @@ pub struct Profile {
     pub member_since: OffsetDateTime,
     pub roles: Roles,
     pub top4: Vec<ProfileGame>,
+    /// Linked platforms. `gamertag` is only filled in if the player chose to show it.
+    pub linked: Vec<LinkedPlatform>,
     pub followers_count: i64,
     pub following_count: i64,
     /// Relationship to the person looking at the profile (all false for visitors).
@@ -50,6 +52,12 @@ pub struct Roles {
     /// Filled in once subscriptions and platform linking are built.
     pub premium: bool,
     pub verified: bool,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct LinkedPlatform {
+    pub platform: String,
+    pub gamertag: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -98,6 +106,14 @@ pub async fn get_profile(
     .fetch_all(&state.db)
     .await?;
 
+    let linked = sqlx::query_as::<_, LinkedPlatform>(
+        "SELECT platform, CASE WHEN show_publicly THEN gamertag END AS gamertag
+         FROM platform_accounts WHERE user_id = $1 ORDER BY platform",
+    )
+    .bind(row.id)
+    .fetch_all(&state.db)
+    .await?;
+
     let moderator_of: Vec<(String,)> = sqlx::query_as(
         "SELECT g.title FROM community_members m
          JOIN communities c ON c.id = m.community_id JOIN games g ON g.id = c.game_id
@@ -140,9 +156,10 @@ pub async fn get_profile(
             admin: row.is_admin,
             moderator_of: moderator_of.into_iter().map(|(t,)| t).collect(),
             premium: false,
-            verified: false,
+            verified: !linked.is_empty(),
         },
         top4,
+        linked,
         followers_count,
         following_count,
         is_self: viewer_id == Some(row.id),

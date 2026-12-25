@@ -9,6 +9,7 @@ mod config;
 mod error;
 mod igdb;
 mod routes;
+mod steam;
 
 use std::net::SocketAddr;
 
@@ -73,6 +74,12 @@ async fn main() -> anyhow::Result<()> {
         });
     } else {
         tracing::info!("IGDB keys not set: game catalog sync is off (using the games already in the database)");
+    }
+
+    if let Some(key) = config.steam_api_key.clone() {
+        tokio::spawn(steam::sync_loop(db.clone(), key));
+    } else {
+        tracing::info!("STEAM_API_KEY not set: Steam accounts can be linked, but playtime won't sync");
     }
 
     let addr: SocketAddr = config.bind_addr.parse()?;

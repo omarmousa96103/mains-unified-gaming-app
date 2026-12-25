@@ -3,6 +3,8 @@
 mod accounts;
 mod communities;
 mod games;
+mod ladders;
+mod links;
 pub mod posts;
 mod profiles;
 mod top4;
@@ -52,6 +54,14 @@ pub fn router(state: AppState) -> Router {
         .route("/posts/{id}/like", post(posts::like).delete(posts::unlike))
         .route("/posts/{id}/comments", get(posts::comments).post(posts::add_comment))
         .route("/users/{username}/posts", get(posts::user_posts))
+        // Linked accounts
+        .route("/me/links", get(links::my_links))
+        .route("/me/links/{id}", axum::routing::patch(links::update_link).delete(links::delete_link))
+        .route("/me/links/{id}/sync", post(links::sync_now))
+        .route("/links/steam/start", get(links::steam_start))
+        .route("/links/steam/callback", get(links::steam_callback))
+        // Ladders
+        .route("/ladders/{slug}", get(ladders::get_ladder))
         // Games and Top 4
         .route("/games/search", get(games::search))
         .route("/games/{slug}", get(games::get_game))
