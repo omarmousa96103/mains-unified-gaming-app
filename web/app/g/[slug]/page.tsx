@@ -6,18 +6,32 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { Cover } from "@/components/GameTile";
+import { Poster } from "@/components/GameTile";
 import PostCard, { Avatar } from "@/components/PostCard";
 import {
-  api, ApiError, platformName, timeAgo, wsUrl,
-  uploadPicture, type Uploaded, type GameLog, type ReviewsPage,
-  type ChatMessage, type CommunityPage, type GamePage, type Ladder, type Page, type Post,
+  api,
+  ApiError,
+  platformName,
+  timeAgo,
+  wsUrl,
+  uploadPicture,
+  type Uploaded,
+  type GameLog,
+  type ReviewsPage,
+  type ChatMessage,
+  type CommunityPage,
+  type GamePage,
+  type Ladder,
+  type Page,
+  type Post,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import Dialog from "@/components/Dialog";
 import LogDialog from "@/components/LogDialog";
 import LogCard from "@/components/LogCard";
 import ReportButton from "@/components/ReportButton";
+import MoreMenu from "@/components/MoreMenu";
+import LadderList from "@/components/LadderList";
 
 type Tab = "posts" | "reviews" | "chat" | "top";
 
@@ -42,7 +56,9 @@ function GameCommunity() {
   const [editing, setEditing] = useState<GameLog | null>(null);
   const { me } = useAuth();
   const loadReviews = useCallback(() => {
-    api<ReviewsPage>(`/games/${slug}/reviews`).then(setReviews).catch(() => {});
+    api<ReviewsPage>(`/games/${slug}/reviews`)
+      .then(setReviews)
+      .catch(() => {});
   }, [slug]);
   useEffect(() => {
     loadReviews();
@@ -73,26 +89,45 @@ function GameCommunity() {
   if (notFound) return <p className="muted">We couldn&apos;t find that game.</p>;
   if (!game || !community) return <p className="muted">Loading…</p>;
 
-  const year = game.release_year ?? null;
+  const facts = [game.release_year, game.genres.slice(0, 2).join(", ")].filter(Boolean).join(", ");
   const description = game.summary ?? "";
-  const longDescription = description.length > 320;
 
   return (
-    <div className="stack" style={{ gap: 24, maxWidth: 1100 }}>
-      <section className="card" style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <Cover title={game.title} slug={game.slug} url={game.cover_url} size={132} />
-        <div className="stack" style={{ gap: 10, flex: "1 1 320px", minWidth: 0 }}>
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-            <div className="stack" style={{ gap: 4 }}>
-              <h1>{game.title}</h1>
-              <span className="muted small">
-                {[year ? String(year) : null, game.genres.slice(0, 3).join(", ") || null].filter(Boolean).join(" · ")}
+    <div className="narrow">
+      <section className="game-head">
+        <Poster title={game.title} slug={game.slug} url={game.cover_url} />
+        <div className="stack" style={{ gap: 10 }}>
+          <div>
+            <h1>{game.title}</h1>
+            <span className="muted small">{facts}</span>
+          </div>
+          <div className="scores">
+            {reviews && reviews.ratings > 0 && (
+              <button onClick={() => setTab("reviews")}>
+                <span className="num">
+                  {reviews.average?.toFixed(1)}
+                  <span className="stars" style={{ fontSize: 17, marginLeft: 2 }}>
+                    ★
+                  </span>
+                </span>
+                Mains
+              </button>
+            )}
+            {game.critic_rating != null && (
+              <span>
+                <span className="num">{Math.round(game.critic_rating)}</span>critics
               </span>
-            </div>
-            <div className="row" style={{ gap: 8 }}>
+            )}
+            {game.user_rating != null && (
+              <span>
+                <span className="num">{Math.round(game.user_rating)}</span>players
+              </span>
+            )}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
             {me && (
               <button
-                className="btn"
+                className={community.is_member ? "btn btn-primary" : "btn"}
                 onClick={() => {
                   setEditing(null);
                   setLogOpen(true);
@@ -102,7 +137,7 @@ function GameCommunity() {
               </button>
             )}
             {community.banned ? (
-              <span className="chip">You&apos;re banned from this community</span>
+              <span className="muted small">You&apos;re banned from this community.</span>
             ) : (
               <button
                 className={community.is_member ? "btn" : "btn btn-primary"}
@@ -110,93 +145,58 @@ function GameCommunity() {
                 disabled={busy}
                 aria-pressed={community.is_member}
               >
-                {community.is_member ? "Joined ✓" : "Join community"}
+                {community.is_member ? "Joined" : "Join"}
               </button>
             )}
-            </div>
           </div>
-          <div className="row small" style={{ gap: 16 }}>
-            <span>
-              <strong>{community.member_count.toLocaleString()}</strong> <span className="muted">members</span>
-            </span>
-            {community.in_chat > 0 && (
-              <span>
-                <strong>{community.in_chat}</strong> <span className="muted">in chat</span>
-              </span>
-            )}
-            {game.critic_rating != null && (
-              <span>
-                <strong>{Math.round(game.critic_rating)}</strong>
-                <span className="muted">/100 critics</span>
-              </span>
-            )}
-            {reviews && reviews.ratings > 0 && (
-              <button className="link-btn" style={{ fontSize: 14, color: "var(--text)" }} onClick={() => setTab("reviews")}>
-                <span className="stars">★</span> <strong>{reviews.average?.toFixed(1)}</strong>
-                <span className="muted"> /5 on Mains ({reviews.ratings})</span>
-              </button>
-            )}
-            {game.user_rating != null && (
-              <span>
-                <strong>{Math.round(game.user_rating)}</strong>
-                <span className="muted">/100 players ({game.user_rating_count.toLocaleString()})</span>
-              </span>
-            )}
-          </div>
-          {description && (
-            <p style={{ margin: 0, maxWidth: 720, color: "var(--text-2)" }}>
-              {longDescription && !showMore ? description.slice(0, 320).trimEnd() + "…" : description}{" "}
-              {longDescription && (
-                <button
-                  className="small"
-                  style={{ background: "none", border: 0, color: "var(--link)", cursor: "pointer", padding: 0 }}
-                  onClick={() => setShowMore(!showMore)}
-                >
-                  {showMore ? "Show less" : "Read more"}
-                </button>
-              )}
-            </p>
-          )}
-          {game.platform_names.length > 0 && (
-            <div className="row" style={{ gap: 6 }}>
-              {game.platform_names.map((p) => (
-                <span key={p} className="chip">
-                  {p}
-                </span>
-              ))}
-            </div>
-          )}
-          {community.moderators.length > 0 && (
-            <span className="small muted">
-              Moderators:{" "}
-              {community.moderators.map((m, i) => (
-                <span key={m.username}>
-                  {i > 0 && ", "}
-                  <Link href={`/u/${m.username}`}>{m.display_name}</Link>
-                </span>
-              ))}
-            </span>
-          )}
-          <ModRow community={community} onChange={load} />
-          {game.from_igdb && <span className="muted" style={{ fontSize: 12 }}>Game info from IGDB.com</span>}
         </div>
       </section>
 
-      <div className="row" role="tablist" aria-label="Community sections" style={{ gap: 8 }}>
-        {([
-          ["posts", "Posts"],
-          ["reviews", reviews?.logs ? `Reviews` : "Reviews"],
-          ["chat", "Live chat"],
-          ["top", "Top players"],
-        ] as [Tab, string][]).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? "btn btn-primary" : "btn"}
-            style={{ borderRadius: 999, minHeight: 40 }}
-            onClick={() => setTab(id)}
-          >
+      <div className="stack" style={{ gap: 6, padding: "14px 0 8px" }}>
+        {description && (
+          <p className={showMore ? undefined : "clamp"} style={{ color: "var(--text-2)" }}>
+            {description}
+          </p>
+        )}
+        {showMore && (
+          <div className="stack small muted" style={{ gap: 4 }}>
+            {game.platform_names.length > 0 && <span>On {game.platform_names.join(", ")}</span>}
+            {community.moderators.length > 0 && (
+              <span>
+                Moderated by{" "}
+                {community.moderators.map((m, i) => (
+                  <span key={m.username}>
+                    {i > 0 && ", "}
+                    <Link href={`/u/${m.username}`}>{m.display_name}</Link>
+                  </span>
+                ))}
+              </span>
+            )}
+            {game.from_igdb && <span>Game info from IGDB.com</span>}
+            <ModRow community={community} onChange={load} />
+          </div>
+        )}
+        <div className="row between small muted">
+          <span>
+            {community.member_count.toLocaleString()} {community.member_count === 1 ? "member" : "members"}
+            {community.in_chat > 0 && `, ${community.in_chat} in chat now`}
+          </span>
+          <button className="link-btn" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+            {showMore ? "Less" : "More"}
+          </button>
+        </div>
+      </div>
+
+      <div className="tabs" role="tablist" aria-label="Community sections">
+        {(
+          [
+            ["posts", "Posts"],
+            ["reviews", "Reviews"],
+            ["chat", "Chat"],
+            ["top", "Ladder"],
+          ] as [Tab, string][]
+        ).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
             {label}
           </button>
         ))}
@@ -211,7 +211,14 @@ function GameCommunity() {
             setLogOpen(true);
           }}
           onChange={loadReviews}
-          onLog={me ? () => { setEditing(null); setLogOpen(true); } : undefined}
+          onLog={
+            me
+              ? () => {
+                  setEditing(null);
+                  setLogOpen(true);
+                }
+              : undefined
+          }
         />
       )}
       <LogDialog
@@ -240,6 +247,7 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
   const [error, setError] = useState<string | null>(null);
   const [pics, setPics] = useState<Uploaded[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [writing, setWriting] = useState(false); // the box grows when you tap it
 
   async function addPictures(files: FileList | null) {
     if (!files) return;
@@ -283,24 +291,27 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
       setPosts([post, ...(posts ?? [])]);
       setDraft("");
       setPics([]);
+      setWriting(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't post");
     }
   }
 
   return (
-    <div className="stack">
+    <div>
       {isMember ? (
-        <form className="card stack" style={{ gap: 10 }} onSubmit={submit}>
+        <form className="card stack" style={{ gap: 8 }} onSubmit={submit}>
           <label className="field">
-            <span style={{ position: "absolute", left: -9999 }}>New post</span>
+            <span className="sr">New post</span>
             <textarea
               className="input"
               maxLength={5000}
-              placeholder="Share a tip, a win or a question…"
+              placeholder="Share a tip, a win or a question"
+              rows={1}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              style={{ minHeight: 80 }}
+              onFocus={() => setWriting(true)}
+              style={{ minHeight: writing ? 84 : 42, resize: writing ? "vertical" : "none" }}
             />
           </label>
           {pics.length > 0 && (
@@ -316,25 +327,30 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
               ))}
             </div>
           )}
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <label className="btn" style={{ cursor: pics.length >= 4 ? "not-allowed" : "pointer", opacity: pics.length >= 4 ? 0.5 : 1 }}>
-              {uploading ? "Uploading…" : "Add pictures"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                multiple
-                hidden
-                disabled={pics.length >= 4 || uploading}
-                onChange={(e) => {
-                  addPictures(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-            <button className="btn btn-primary" disabled={(!draft.trim() && pics.length === 0) || uploading}>
-              Post
-            </button>
-          </div>
+          {writing && (
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <label
+                className="link-btn"
+                style={{ cursor: pics.length >= 4 ? "not-allowed" : "pointer", opacity: pics.length >= 4 ? 0.5 : 1 }}
+              >
+                {uploading ? "Uploading…" : "Add pictures"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  multiple
+                  hidden
+                  disabled={pics.length >= 4 || uploading}
+                  onChange={(e) => {
+                    addPictures(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button className="btn" disabled={(!draft.trim() && pics.length === 0) || uploading}>
+                Post
+              </button>
+            </div>
+          )}
           {error && <span className="error">{error}</span>}
         </form>
       ) : (
@@ -346,13 +362,13 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
         </div>
       )}
       {posts === null && <p className="muted">Loading…</p>}
-      {posts?.length === 0 && <p className="muted">No posts yet. Be the first!</p>}
+      {posts?.length === 0 && <p className="card muted">No posts yet. Start the conversation.</p>}
       {posts?.map((p) => (
-        <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
+        <PostCard key={p.id} hideCommunity post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
       ))}
       {cursor && (
-        <button className="btn" onClick={more}>
-          Load more
+        <button className="btn" style={{ margin: "14px auto", display: "flex" }} onClick={more}>
+          Show more
         </button>
       )}
     </div>
@@ -426,64 +442,63 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
   }
 
   return (
-    <div className="card" style={{ padding: 0, display: "flex", flexDirection: "column" }}>
-      <div className="row small" style={{ justifyContent: "space-between", padding: "12px 18px", borderBottom: "1px solid var(--border)" }}>
-        <strong>Live chat</strong>
-        <span className="muted" aria-live="polite">
-          {status === "live" ? "● Live" : status === "connecting" ? "Connecting…" : "Reconnecting…"}
-        </span>
-      </div>
-      <div className="stack" style={{ gap: 12, padding: "16px 18px", maxHeight: 460, overflowY: "auto" }}>
-        {messages.length === 0 && <span className="muted small">No messages yet. Say hi!</span>}
+    <div>
+      <div className="chat-log">
+        {messages.length === 0 && <p className="muted">No messages yet. Say hi.</p>}
         {messages.map((m) => (
-          <div key={m.id} className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
-            <Avatar name={m.sender.display_name} url={m.sender.avatar_url} size={32} />
-            <div className="small" style={{ minWidth: 0 }}>
-              <Link href={`/u/${m.sender.username}`} style={{ color: "var(--text)", fontWeight: 700 }}>
-                {m.sender.display_name}
+          <div key={m.id} className="chat-line">
+            <Avatar name={m.sender.display_name} url={m.sender.avatar_url} size={28} />
+            <div style={{ minWidth: 0, flex: 1, lineHeight: 1.3 }}>
+              <Link href={`/u/${m.sender.username}`}>
+                <strong>{m.sender.display_name}</strong>
               </Link>{" "}
-              <span className="muted">{timeAgo(m.created_at)}</span>
-              <div style={{ fontSize: 14, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.body}</div>
-              {me && (
-                <div className="row" style={{ gap: 12 }}>
-                  {(canModerate || m.sender.username === me.username) && (
-                    <button type="button" className="link-btn danger" onClick={() => removeMessage(m.id)}>
-                      {m.sender.username === me.username ? "Delete" : "Remove"}
-                    </button>
-                  )}
-                  {m.sender.username !== me.username && <ReportButton targetType="chat_message" targetId={m.id} />}
-                </div>
-              )}
+              <span className="muted small">{timeAgo(m.created_at)}</span>
+              <div className="text">{m.body}</div>
             </div>
+            {me && (
+              <MoreMenu>
+                {(canModerate || m.sender.username === me.username) && (
+                  <button type="button" className="link-btn" onClick={() => removeMessage(m.id)}>
+                    Delete
+                  </button>
+                )}
+                {m.sender.username !== me.username && <ReportButton targetType="chat_message" targetId={m.id} />}
+              </MoreMenu>
+            )}
           </div>
         ))}
         <div ref={bottom} />
       </div>
       {me && isMember ? (
-        <form className="row" onSubmit={send} style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", flexWrap: "nowrap" }}>
-          <label style={{ flex: 1 }}>
-            <span style={{ position: "absolute", left: -9999 }}>Message</span>
-            <input
-              className="input"
-              style={{ width: "100%" }}
-              maxLength={1000}
-              placeholder="Message the community"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-          </label>
-          <button className="btn btn-primary">Send</button>
+        <form className="compose" onSubmit={send}>
+          <input
+            className="input"
+            maxLength={1000}
+            placeholder="Message everyone"
+            aria-label="Message everyone"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button className="btn btn-primary" style={{ minHeight: 42 }} disabled={!draft.trim()}>
+            Send
+          </button>
         </form>
       ) : (
-        <p className="muted small" style={{ margin: 0, padding: "12px 18px", borderTop: "1px solid var(--border)" }}>
-          Join the community to chat.
-        </p>
+        <p className="card muted">Join to chat.</p>
       )}
-      {error && (
-        <p className="error" style={{ margin: 0, padding: "0 18px 12px" }}>
-          {error}
-        </p>
-      )}
+      <span className="muted small" aria-live="polite">
+        {status === "live" ? (
+          <>
+            <i className="live" />
+            Live
+          </>
+        ) : status === "connecting" ? (
+          "Connecting…"
+        ) : (
+          "Reconnecting…"
+        )}
+      </span>
+      {error && <p className="error">{error}</p>}
     </div>
   );
 }
@@ -499,38 +514,32 @@ function TopPlayers({ slug, platforms }: { slug: string; platforms: string[] }) 
   if (!platform) return <p className="muted">This game has no ladders (it&apos;s not on PlayStation, Xbox or PC).</p>;
 
   return (
-    <div className="card stack">
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="row" style={{ gap: 6 }}>
+    <div className="stack" style={{ gap: 10, paddingTop: 14 }}>
+      <div className="row between">
+        <div className="seg">
           {platforms.map((p) => (
-            <button
-              key={p}
-              className={p === platform ? "btn btn-primary" : "btn"}
-              style={{ minHeight: 36, padding: "0 12px", fontSize: 13 }}
-              aria-pressed={p === platform}
-              onClick={() => setPlatform(p)}
-            >
+            <button key={p} aria-pressed={p === platform} onClick={() => setPlatform(p)}>
               {platformName(p)}
             </button>
           ))}
         </div>
-        <Link href={`/ladders/${slug}`} className="small">
-          Full ladder →
-        </Link>
+        <span className="muted small">Hours this month</span>
       </div>
-      <span className="muted small">Hours played this month (verified)</span>
-      {ladder?.entries.length === 0 && <p className="muted small" style={{ margin: 0 }}>Nobody on this ladder yet this month.</p>}
-      {ladder?.entries.slice(0, 10).map((e) => (
-        <Link key={e.username} href={`/u/${e.username}`} className="row" style={{ color: "var(--text)", flexWrap: "nowrap" }}>
-          <strong style={{ width: 36, fontFamily: "Space Grotesk" }}>#{e.rank}</strong>
-          <Avatar name={e.display_name} url={e.avatar_url} size={30} />
-          <span style={{ flex: 1, fontWeight: 600 }}>{e.display_name}</span>
-          <span className="muted">{(e.value / 60).toFixed(1)} h</span>
-        </Link>
-      ))}
-      {ladder?.season_ends_at && (
-        <span className="muted small">Season ends {timeAgoFuture(ladder.season_ends_at)}</span>
+      {ladder?.entries.length === 0 ? (
+        <p className="muted">Nobody here yet this month. Link your account in Settings to be first.</p>
+      ) : (
+        <LadderList
+          entries={ladder?.entries.slice(0, 10) ?? []}
+          me={ladder?.me?.username}
+          format={(e) => `${(e.value / 60).toFixed(1)} h`}
+        />
       )}
+      <Link href={`/ladders/${slug}?platform=${platform}`} className="nav-row" style={{ borderTop: 0 }}>
+        <span>
+          Full ladder
+          {ladder?.season_ends_at && <span className="muted small"> (season ends {timeAgoFuture(ladder.season_ends_at)})</span>}
+        </span>
+      </Link>
     </div>
   );
 }
@@ -551,12 +560,13 @@ function ModRow({ community, onChange }: { community: CommunityPage; onChange: (
   if (community.can_moderate) {
     return (
       <span className="small">
-        <Link href={`/moderation?c=${community.slug}`}>Moderation tools →</Link>
+        <Link href={`/moderation?c=${community.slug}`}>Moderation tools</Link>
       </span>
     );
   }
   if (!community.is_member) return null;
-  if (community.application_pending) return <span className="small muted">Your moderator application is waiting for review.</span>;
+  if (community.application_pending)
+    return <span className="small muted">Your moderator application is waiting for review.</span>;
   if (me.is_minor) return null; // moderators are 18+
 
   async function apply(e: React.FormEvent) {
@@ -577,7 +587,7 @@ function ModRow({ community, onChange }: { community: CommunityPage; onChange: (
   const len = letter.trim().length;
   return (
     <>
-      <button type="button" className="link-btn" style={{ fontSize: 13, alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
+      <button type="button" className="link-btn" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>
         Apply to moderate this community
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`Moderate ${community.title}`}>
@@ -598,7 +608,11 @@ function ModRow({ community, onChange }: { community: CommunityPage; onChange: (
             />
           </label>
           <span className="small muted">{len < 50 ? `At least ${50 - len} more characters` : `${len}/3000`}</span>
-          {error && <p className="error" style={{ margin: 0 }}>{error}</p>}
+          {error && (
+            <p className="error" style={{ margin: 0 }}>
+              {error}
+            </p>
+          )}
           <button className="btn btn-primary" disabled={len < 50 || busy}>
             Send application
           </button>
@@ -631,58 +645,47 @@ function Reviews({
   if (!data) return <p className="muted">Loading…</p>;
   const max = Math.max(1, ...data.histogram);
   return (
-    <div className="stack" style={{ gap: 14 }}>
-      <div className="card row" style={{ gap: 24, alignItems: "flex-end" }}>
-        <div className="stack" style={{ gap: 2 }}>
-          <span style={{ fontSize: 34, fontWeight: 800, fontFamily: "Space Grotesk" }}>{data.average ? data.average.toFixed(1) : "–"}</span>
-          <span className="muted small">
-            {data.ratings} {data.ratings === 1 ? "rating" : "ratings"} · {data.logs} {data.logs === 1 ? "log" : "logs"}
+    <div>
+      <div className="card row nowrap" style={{ gap: 18, alignItems: "flex-end" }}>
+        <div>
+          <span className="num" style={{ fontSize: 36 }}>
+            {data.average ? data.average.toFixed(1) : "–"}
           </span>
-        </div>
-        <div className="stack" style={{ gap: 4, flex: "1 1 200px", maxWidth: 320 }}>
-          <div className="hist" aria-label="Ratings from half a star to five stars">
-            {data.histogram.map((n, i) => (
-              <span key={i} style={{ height: `${(n / max) * 100}%` }} title={`${(i + 1) / 2} stars: ${n}`} />
-            ))}
-          </div>
-          <div className="row muted" style={{ justifyContent: "space-between", fontSize: 11 }}>
-            <span>½★</span>
-            <span>5★</span>
+          <div className="muted small">
+            {data.ratings} {data.ratings === 1 ? "rating" : "ratings"}
           </div>
         </div>
-        {onLog && (
-          <button className="btn btn-primary" onClick={onLog} style={{ marginLeft: "auto" }}>
-            {data.my_logs.length ? "Log a replay" : "Log it"}
-          </button>
-        )}
-      </div>
-      {data.my_logs.length > 0 && (
-        <section className="stack" style={{ gap: 10 }}>
-          <h2>Your logs</h2>
-          {data.my_logs.map((l) => (
-            <LogCard key={l.id + l.created_at} log={l} onEdit={onEdit} onDeleted={onChange} />
+        <div className="hist" style={{ flex: 1, maxWidth: 260 }} role="img" aria-label="Ratings from half a star to five stars">
+          {data.histogram.map((n, i) => (
+            <span key={i} style={{ height: `${(n / max) * 100}%` }} title={`${(i + 1) / 2} stars: ${n}`} />
           ))}
-        </section>
-      )}
-      <section className="stack" style={{ gap: 10 }}>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <h2>Reviews</h2>
-          <div className="row" style={{ gap: 6 }}>
-            {(["recent", "popular"] as const).map((s) => (
-              <button key={s} className={sort === s ? "chip chip-accent" : "chip"} style={{ cursor: "pointer" }} onClick={() => setSort(s)}>
-                {s === "recent" ? "Newest" : "Most liked"}
-              </button>
-            ))}
-          </div>
         </div>
-        {items === null ? (
-          <p className="muted">Loading…</p>
-        ) : items.length === 0 ? (
-          <div className="card muted">No written reviews yet. Finished it? Log it and say what you thought.</div>
-        ) : (
-          items.map((l) => <LogCard key={l.id} log={l} onEdit={onEdit} onDeleted={onChange} />)
-        )}
-      </section>
+        <div className="seg" style={{ marginLeft: "auto" }}>
+          {(["recent", "popular"] as const).map((x) => (
+            <button key={x} aria-pressed={sort === x} onClick={() => setSort(x)}>
+              {x === "recent" ? "New" : "Top"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {data.my_logs.map((l) => (
+        <LogCard key={l.id + l.created_at} log={l} onEdit={onEdit} onDeleted={onChange} />
+      ))}
+      {items === null ? (
+        <p className="card muted">Loading…</p>
+      ) : (
+        items.map((l) => <LogCard key={l.id} log={l} onEdit={onEdit} onDeleted={onChange} />)
+      )}
+      {items?.length === 0 && data.my_logs.length === 0 && (
+        <p className="card muted">
+          No reviews yet.{" "}
+          {onLog && (
+            <button className="link-btn inline-link" onClick={onLog}>
+              Write the first one
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }

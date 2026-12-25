@@ -9,6 +9,7 @@ import { Avatar } from "@/components/PostCard";
 import { api, platformName, seasonName, timeAgo, type Notification } from "@/lib/api";
 import { useUnread } from "@/lib/unread";
 
+const PLACE_COLOR = ["", "var(--gold)", "var(--silver)", "var(--bronze)"];
 const PLACE = ["", "gold", "silver", "bronze"];
 
 // Notifications about yourself (no other player involved).
@@ -19,7 +20,7 @@ function selfText(n: Notification) {
   }
   if (n.kind === "daily_rank") {
     const diff = Number(d.before) - Number(d.now);
-    const where = `${d.game_title} · ${platformName(String(d.platform))}`;
+    const where = `${d.game_title} for ${platformName(String(d.platform))}`;
     return diff > 0
       ? `You moved up ${diff} ${diff === 1 ? "place" : "places"} on ${where}, now #${d.now}.`
       : `You dropped ${-diff} ${diff === -1 ? "place" : "places"} on ${where}, now #${d.now}.`;
@@ -68,38 +69,43 @@ function List() {
   }, [refresh]);
 
   return (
-    <div className="stack" style={{ maxWidth: 680 }}>
+    <div className="narrow">
       <h1>Notifications</h1>
       {items === null ? (
-        <p className="muted">Loading…</p>
+        <p className="card muted">Loading…</p>
       ) : items.length === 0 ? (
-        <div className="card muted">Nothing yet. When people follow you, like or comment on your posts, you&apos;ll see it here.</div>
+        <p className="card muted">Nothing yet. Follows, likes, comments and ladder news show up here.</p>
       ) : (
-        <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-          {items.map((n) => (
-            <div key={n.id} className={n.read ? "notif" : "notif unread"}>
-              <Avatar name={n.actor?.display_name ?? (n.kind === "badge_won" ? "★" : n.kind === "daily_rank" ? "#" : "M")} size={38} />
-              <div className="stack" style={{ gap: 2, minWidth: 0 }}>
-                {selfText(n) ? (
-                  <Link href={`/ladders/${n.data.game_slug}?platform=${n.data.platform}`} style={{ color: "var(--text)" }}>
-                    {selfText(n)}
-                  </Link>
-                ) : (
-                <span>
-                  {n.actor && (
-                    <Link href={`/u/${n.actor.username}`}>
-                      <strong>{n.actor.display_name}</strong>
-                    </Link>
-                  )}{" "}
-                  {text(n)}
-                  {n.post_snippet && <span className="muted">: “{n.post_snippet}”</span>}
+        items.map((n) => {
+          const self = selfText(n);
+          return (
+            <div key={n.id} className={n.read ? "item" : "item unread"} style={{ alignItems: "center" }}>
+              {self ? (
+                <span className="medal" style={{ width: 34, height: 34, background: n.kind === "badge_won" ? PLACE_COLOR[Number(n.data.place)] : "var(--surface-2)", color: n.kind === "badge_won" ? undefined : "var(--text)" }}>
+                  {n.kind === "badge_won" ? n.data.place : Number(n.data.before) > Number(n.data.now) ? "↑" : "↓"}
                 </span>
-                )}
+              ) : (
+                <Avatar name={n.actor?.display_name ?? "M"} url={n.actor?.avatar_url} size={34} />
+              )}
+              <div className="body" style={{ lineHeight: 1.3, display: "block" }}>
+                {self ? (
+                  <Link href={`/ladders/${n.data.game_slug}?platform=${n.data.platform}`}>{self}</Link>
+                ) : (
+                  <>
+                    {n.actor && (
+                      <Link href={`/u/${n.actor.username}`}>
+                        <strong>{n.actor.display_name}</strong>
+                      </Link>
+                    )}{" "}
+                    {text(n)}
+                    {n.post_snippet && <span className="muted">: {n.post_snippet}</span>}
+                  </>
+                )}{" "}
                 <span className="muted small">{timeAgo(n.created_at)}</span>
               </div>
             </div>
-          ))}
-        </div>
+          );
+        })
       )}
     </div>
   );

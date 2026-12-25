@@ -1,18 +1,22 @@
 "use client";
 
-// A player's diary on their profile: games they finished (or dropped), newest first.
+// A player's diary: games they finished (or dropped), newest first.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import LogCard from "@/components/LogCard";
 import { api, type Diary } from "@/lib/api";
 
-export default function DiarySection({ username }: { username: string }) {
-  const [diary, setDiary] = useState<Diary | null>(null);
+export default function DiarySection({
+  username,
+  diary,
+  setDiary,
+}: {
+  username: string;
+  diary: Diary | null;
+  setDiary: (d: Diary) => void;
+}) {
   const [loadingMore, setLoadingMore] = useState(false);
-  useEffect(() => {
-    api<Diary>(`/users/${username}/logs`).then(setDiary).catch(() => {});
-  }, [username]);
-  if (!diary) return null;
+  if (!diary) return <p className="card muted">Loading…</p>;
 
   async function more() {
     if (!diary?.next_cursor) return;
@@ -23,24 +27,16 @@ export default function DiarySection({ username }: { username: string }) {
   }
 
   return (
-    <section className="stack" style={{ gap: 10 }}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2>Diary</h2>
-        {diary.total > 0 && (
-          <span className="muted small">
-            {diary.total} {diary.total === 1 ? "game" : "games"} finished · {diary.this_year} this year
-          </span>
-        )}
-      </div>
+    <section>
       {diary.items.length === 0 ? (
-        <p className="muted">No games logged yet. Log a game from its page when you finish it.</p>
+        <p className="card muted">Nothing logged yet. Open a game you finished and press Log.</p>
       ) : (
         diary.items.map((l) => (
           <LogCard key={l.id} log={l} showGame onDeleted={(id) => setDiary({ ...diary, items: diary.items.filter((x) => x.id !== id) })} />
         ))
       )}
       {diary.next_cursor && (
-        <button className="btn" onClick={more} disabled={loadingMore} style={{ alignSelf: "center" }}>
+        <button className="btn" onClick={more} disabled={loadingMore} style={{ margin: "14px auto", display: "flex" }}>
           {loadingMore ? "Loading…" : "Show older"}
         </button>
       )}

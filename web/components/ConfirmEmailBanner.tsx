@@ -12,7 +12,7 @@ export default function ConfirmEmailBanner() {
   const [note, setNote] = useState<string | null>(null);
   if (!me || me.email_verified || hidden) return null;
   return (
-    <div className="card row small" role="status" style={{ justifyContent: "space-between", borderColor: "var(--accent)", padding: "10px 14px", marginBottom: 16 }}>
+    <div className="note row between" role="status" style={{ marginBottom: 12 }}>
       <span>
         Confirm your email (<strong>{me.email}</strong>) so you can recover your account. {note && <span className="muted">{note}</span>}
       </span>

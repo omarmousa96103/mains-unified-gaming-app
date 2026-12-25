@@ -1,69 +1,85 @@
-// A game cover tile. Uses the real cover art from the catalog when we have it,
-// otherwise a steady colour picked from the game's slug.
+// Game posters. Real cover art when we have it; otherwise a simple poster drawn from the
+// game's name: flat shapes picked by its slug, with the title set large.
 
 import Link from "next/link";
 
-const COLORS = ["#5A4A1E", "#7A1E1E", "#2A3E8A", "#8A2A6E", "#8A2A35", "#1E5A6E", "#1E6E3E", "#4A2A6E", "#3E4A5A", "#3E6E2A"];
+// [background, shape, second shape, title]
+const INKS: [string, string, string, string][] = [
+  ["#C8452F", "#F2B33D", "#7E2418", "#FFF6E5"],
+  ["#1F5C63", "#EFC35A", "#123A40", "#FFF6E5"],
+  ["#E3A72F", "#B23A26", "#F6D27A", "#2A1A0C"],
+  ["#2E4A7D", "#F08A4B", "#1B2E52", "#FFF6E5"],
+  ["#D9CDB4", "#2F6B5B", "#C2502F", "#22201C"],
+  ["#3F6B3A", "#E8D27A", "#274724", "#FFF6E5"],
+  ["#2B2A2D", "#D8412F", "#4A484D", "#FFF6E5"],
+  ["#B9D3D0", "#D3563A", "#4C7F86", "#1C2A2C"],
+];
 
-export function gameColor(slug: string) {
-  let h = 0;
-  for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return COLORS[h % COLORS.length];
+function hash(s: string) {
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return h;
 }
 
-export function shortTitle(title: string) {
-  const words = title.replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean);
-  if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
-  return words.map((w) => (/^\d+$/.test(w) ? w : w[0])).join("").slice(0, 4).toUpperCase();
-}
-
-/** Small square-ish cover used in lists. */
-export function Cover({ title, slug, url, size = 48 }: { title: string; slug: string; url?: string | null; size?: number }) {
-  const style = { width: size, height: Math.round(size * 1.33), borderRadius: 8, flex: "none" as const };
-  if (url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" style={{ ...style, objectFit: "cover", background: "var(--surface-2)" }} />;
-  }
+function Art({ slug }: { slug: string }) {
+  const h = hash(slug);
+  const [bg, a, b] = INKS[h % INKS.length];
+  const kind = (h >>> 5) % 6;
+  const n = (h >>> 9) % 5;
   return (
-    <span
-      aria-hidden="true"
-      style={{
-        ...style, background: gameColor(slug), color: "#fff", display: "flex", alignItems: "center",
-        justifyContent: "center", fontFamily: "Space Grotesk", fontWeight: 700, fontSize: Math.max(11, size / 3.7),
-      }}
-    >
-      {shortTitle(title)}
+    <svg viewBox="0 0 100 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="100" height="140" fill={bg} />
+      {kind === 0 && (<><circle cx={35 + n * 8} cy="48" r="30" fill={a} /><path d="M0 78 L30 60 L58 80 L82 64 L100 76 V140 H0Z" fill={b} /></>)}
+      {kind === 1 && [0, 1, 2, 3, 4].map((i) => <rect key={i} x={-30 + i * 34} y="-30" width="15" height="150" fill={i % 2 ? a : b} transform="rotate(28 50 70)" />)}
+      {kind === 1 && <rect y="84" width="100" height="56" fill={bg} />}
+      {kind === 2 && (<><circle cx="50" cy="42" r="34" fill={b} /><circle cx="50" cy="42" r="23" fill={bg} /><circle cx="50" cy="42" r="13" fill={a} /></>)}
+      {kind === 3 && (<><path d="M50 8 L92 80 H8Z" fill={b} /><path d="M50 32 L78 80 H22Z" fill={a} /></>)}
+      {kind === 4 && [0, 1, 2].flatMap((y) => [0, 1, 2, 3].map((x) => ((h >>> (y * 4 + x)) & 1 ? <rect key={`${x}${y}`} x={x * 25} y={y * 22} width="25" height="22" fill={(x + y) % 2 ? a : b} /> : null)))}
+      {kind === 5 && (<><path d="M0 0 H100 L0 100Z" fill={b} /><circle cx={64 - n * 3} cy="42" r="21" fill={a} /></>)}
+    </svg>
+  );
+}
+
+export function Poster({ title, slug, url, bare }: { title: string; slug: string; url?: string | null; bare?: boolean }) {
+  if (url) {
+    return (
+      <span className="poster">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={bare ? "" : title} loading="lazy" />
+      </span>
+    );
+  }
+  // Size the title so its longest word always fits.
+  const longest = Math.max(...title.split(/[\s-]+/).map((w) => w.length), 4);
+  const size = Math.min(23, 84 / (longest * 0.47));
+  return (
+    <span className="poster">
+      <Art slug={slug} />
+      {!bare && (
+        <span className="t" style={{ color: INKS[hash(slug) % INKS.length][3], fontSize: `${size}cqw` }}>
+          {title}
+        </span>
+      )}
     </span>
   );
 }
 
-export default function GameTile({
-  title, slug, label, coverUrl, href, poster,
-}: { title: string; slug: string; label?: string; coverUrl?: string | null; href?: string; poster?: boolean }) {
-  // A Premium custom poster is the player's own artwork: show it without the title overlay.
-  if (poster && coverUrl) {
-    const img = (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img className="tile" src={coverUrl} alt={`${title} (custom poster)`} style={{ objectFit: "cover", padding: 0, width: "100%" }} />
-    );
-    return href ? <Link href={href} aria-label={title}>{img}</Link> : img;
-  }
-  const tile = (
-    <div
-      className="tile"
-      style={{
-        background: coverUrl ? `linear-gradient(transparent 45%, rgba(0,0,0,.75)), url(${coverUrl}) center / cover` : gameColor(slug),
-      }}
-    >
-      <span style={{ fontSize: 13 }}>{label}</span>
-      <span style={{ fontSize: "clamp(14px, 1.6vw, 20px)", lineHeight: 1.15, overflowWrap: "anywhere", hyphens: "auto" }}>{title}</span>
-    </div>
+/** Small poster for lists (the title is written next to it, so it isn't repeated on the art). */
+export function Cover({ title, slug, url, size = 40 }: { title: string; slug: string; url?: string | null; size?: number }) {
+  return (
+    <span style={{ display: "block", width: size, flex: "none" }}>
+      <Poster title={title} slug={slug} url={url} bare={size < 90} />
+    </span>
   );
+}
+
+export default function GameTile({ title, slug, coverUrl, href }: { title: string; slug: string; coverUrl?: string | null; href?: string }) {
+  const poster = <Poster title={title} slug={slug} url={coverUrl} />;
   return href ? (
-    <Link href={href} style={{ textDecoration: "none" }} aria-label={title}>
-      {tile}
+    <Link href={href} aria-label={title}>
+      {poster}
     </Link>
   ) : (
-    tile
+    poster
   );
 }

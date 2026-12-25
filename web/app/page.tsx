@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { Poster } from "@/components/GameTile";
+import { Mark } from "@/components/Icons";
 import { useAuth } from "@/lib/auth";
 
 // Landing page for visitors; signed-in players go straight to their home feed.
@@ -16,16 +18,26 @@ export default function Landing() {
 
   return (
     <div className="center-page">
-      <div className="stack" style={{ maxWidth: 560, textAlign: "center", alignItems: "center" }}>
-        <div className="brand" style={{ fontSize: 44, padding: 0 }}>
-          mains<span>.</span>
+      <div className="landing">
+        <div className="brand">
+          <Mark />
+          mains
         </div>
-        <h1 style={{ fontSize: 40 }}>Who are your mains?</h1>
-        <p className="muted" style={{ fontSize: 17, margin: 0 }}>
-          Pick your Top 4 games, join their communities, link PlayStation, Xbox and Steam, and climb the monthly
-          ladders.
+        <div className="posters">
+          {[
+            ["Elden Ring", "elden-ring"],
+            ["Red Dead Redemption 2", "red-dead-redemption-2"],
+            ["Fortnite", "fortnite"],
+            ["Grand Theft Auto VI", "grand-theft-auto-vi"],
+          ].map(([title, slug]) => (
+            <Poster key={slug} title={title} slug={slug} />
+          ))}
+        </div>
+        <h1>Four games say a lot about you.</h1>
+        <p className="muted">
+          Pick your mains, log what you finish, and see who has really put in the hours. PlayStation, Xbox and PC.
         </p>
-        <div className="row" style={{ justifyContent: "center" }}>
+        <div className="row">
           <Link className="btn btn-primary" href="/signup">
             Create account
           </Link>
@@ -34,7 +46,7 @@ export default function Landing() {
           </Link>
         </div>
         <p className="muted small">
-          <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
+          <Link href="/privacy">Privacy</Link> and <Link href="/terms">terms</Link>
         </p>
       </div>
     </div>

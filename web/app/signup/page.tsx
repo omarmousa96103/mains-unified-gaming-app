@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Mark } from "@/components/Icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ApiError, type Me } from "@/lib/api";
@@ -34,8 +35,9 @@ export default function SignUp() {
   return (
     <div className="center-page">
       <form className="card stack auth-card" onSubmit={submit}>
-        <div className="brand" style={{ padding: 0 }}>
-          mains<span>.</span>
+        <div className="brand">
+          <Mark />
+          mains
         </div>
         <h1 style={{ fontSize: 28 }}>Create your account</h1>
         <label className="field">

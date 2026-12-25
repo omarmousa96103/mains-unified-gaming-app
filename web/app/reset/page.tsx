@@ -3,6 +3,7 @@
 // Choose a new password from the emailed link (/reset?token=...). Signs out every device.
 
 import Link from "next/link";
+import { Mark } from "@/components/Icons";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api, ApiError } from "@/lib/api";
@@ -33,8 +34,9 @@ function Reset() {
   return (
     <div className="center-page">
       <form className="card stack auth-card" onSubmit={submit}>
-        <div className="brand" style={{ padding: 0 }}>
-          mains<span>.</span>
+        <div className="brand">
+          <Mark />
+          mains
         </div>
         <h1 style={{ fontSize: 24 }}>Choose a new password</h1>
         {done ? (

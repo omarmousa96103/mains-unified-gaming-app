@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { Cover } from "@/components/GameTile";
+import GameTile from "@/components/GameTile";
 import { api, type MyCommunity } from "@/lib/api";
 
 type Popular = { game_title: string; game_slug: string; cover_url: string | null; member_count: number; posts_this_week: number };
@@ -18,64 +18,38 @@ function Communities() {
     api<Popular[]>("/communities/popular").then(setPopular);
   }, []);
   const joined = new Set(mine?.map((c) => c.game_slug));
+  const discover = popular?.filter((c) => !joined.has(c.game_slug));
 
-  const row = (slug: string, title: string, cover: string | null, sub: string, extra?: React.ReactNode) => (
-    <Link key={slug} href={`/g/${slug}`} className="dm-item" style={{ color: "var(--text)" }}>
-      <Cover title={title} slug={slug} url={cover} size={48} />
-      <span className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
-        <strong>{title}</strong>
-        <span className="muted small">{sub}</span>
-      </span>
-      {extra}
-    </Link>
+  const tile = (slug: string, title: string, cover: string | null, sub: string) => (
+    <figure key={slug}>
+      <GameTile title={title} slug={slug} coverUrl={cover} href={`/g/${slug}`} />
+      <figcaption>{sub}</figcaption>
+    </figure>
   );
+  const members = (n: number) => `${n.toLocaleString()} ${n === 1 ? "member" : "members"}`;
 
   return (
-    <div className="stack" style={{ gap: 20, maxWidth: 760 }}>
-      <h1>Communities</h1>
-      <section className="stack" style={{ gap: 8 }}>
-        <h2>Yours</h2>
-        {mine === null ? (
-          <span className="muted">Loading…</span>
-        ) : mine.length === 0 ? (
-          <div className="card muted small">
-            You haven&apos;t joined any yet. Pick your <Link href="/onboarding">Top 4</Link> to join their communities, or explore below.
-          </div>
-        ) : (
-          <div className="card stack" style={{ gap: 4, padding: 8 }}>
-            {mine.map((c) =>
-              row(
-                c.game_slug,
-                c.game_title,
-                c.cover_url,
-                `${c.member_count.toLocaleString()} members`,
-                c.role !== "member" ? <span className="chip">Mod</span> : c.source === "top4" ? <span className="chip">Top 4</span> : null,
-              ),
-            )}
-          </div>
+    <div className="stack" style={{ gap: 22 }}>
+      <section className="stack" style={{ gap: 10 }}>
+        <h2>Your communities</h2>
+        {mine?.length === 0 && (
+          <p className="muted">
+            None yet. Pick your <Link href="/onboarding">Top 4</Link> and you&apos;ll join theirs, or start with one below.
+          </p>
         )}
+        <div className="posters dense">
+          {mine?.map((c) => tile(c.game_slug, c.game_title, c.cover_url, c.role !== "member" ? "You moderate" : members(c.member_count)))}
+        </div>
       </section>
-      <section className="stack" style={{ gap: 8 }}>
-        <h2>Popular</h2>
-        {popular === null ? (
-          <span className="muted">Loading…</span>
-        ) : (
-          <div className="card stack" style={{ gap: 4, padding: 8 }}>
-            {popular.map((c) =>
-              row(
-                c.game_slug,
-                c.game_title,
-                c.cover_url,
-                `${c.member_count.toLocaleString()} members${c.posts_this_week ? ` · ${c.posts_this_week} posts this week` : ""}`,
-                joined.has(c.game_slug) ? <span className="chip">Joined</span> : null,
-              ),
-            )}
-          </div>
-        )}
-        <span className="small">
-          Looking for another game? <Link href="/search">Search</Link> — every game has a community.
-        </span>
-      </section>
+      {!!discover?.length && (
+        <section className="stack" style={{ gap: 10 }}>
+          <h2>Popular on Mains</h2>
+          <div className="posters dense">{discover.map((c) => tile(c.game_slug, c.game_title, c.cover_url, members(c.member_count)))}</div>
+        </section>
+      )}
+      <Link href="/games" className="nav-row">
+        All games
+      </Link>
     </div>
   );
 }

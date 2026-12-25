@@ -3,6 +3,7 @@
 // Confirms the email from the link in the welcome email (/verify?token=...).
 
 import Link from "next/link";
+import { Mark } from "@/components/Icons";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
@@ -32,8 +33,9 @@ function Verify() {
   return (
     <div className="center-page">
       <div className="card stack auth-card">
-        <div className="brand" style={{ padding: 0 }}>
-          mains<span>.</span>
+        <div className="brand">
+          <Mark />
+          mains
         </div>
         {state === "working" && <p className="muted">Confirming your email…</p>}
         {state === "done" && (

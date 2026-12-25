@@ -4,6 +4,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import Fold from "@/components/Fold";
 import { api, API_URL, ApiError, platformName, timeAgo, type Link as LinkT, type LinkOptions } from "@/lib/api";
 import { PsnLink, XboxLink } from "@/components/ConsoleLink";
 
@@ -49,8 +50,7 @@ export default function LinkedAccounts() {
   }
 
   return (
-    <div className="card stack">
-      <h2>Linked accounts</h2>
+    <Fold title="Linked accounts" open={!!result}>
       <p className="muted small" style={{ margin: 0 }}>
         Link your platforms to import playtime and trophies. Only linked stats count on the ladders.
       </p>
@@ -65,7 +65,7 @@ export default function LinkedAccounts() {
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span>
               <strong>{platformName(l.platform)}</strong>
-              {l.gamertag && <span className="muted"> · {l.gamertag}</span>}
+              {l.gamertag && <span className="muted"> {l.gamertag}</span>}
             </span>
             <span className="muted small">{l.last_synced_at ? `Synced ${timeAgo(l.last_synced_at)}` : "Not synced yet"}</span>
           </div>
@@ -94,7 +94,7 @@ export default function LinkedAccounts() {
         <div className="row" style={{ justifyContent: "space-between", borderTop: "1px solid var(--border)", paddingTop: 12 }}>
           <span>
             <strong>PC (Steam)</strong>
-            <span className="muted small"> · set your Steam profile and Game details to Public</span>
+            <span className="muted small"> set your Steam profile and Game details to Public</span>
           </span>
           {/* A full-page visit, so Steam's own sign-in page opens. Mains never sees your Steam password. */}
           <a className="btn btn-primary" href={`${API_URL}/links/steam/start`}>
@@ -104,6 +104,6 @@ export default function LinkedAccounts() {
       )}
       {links && options && !links.some((l) => l.platform === "psn") && <PsnLink options={options} onLinked={load} />}
       {links && options && !links.some((l) => l.platform === "xbox") && <XboxLink options={options} onLinked={load} />}
-    </div>
+    </Fold>
   );
 }

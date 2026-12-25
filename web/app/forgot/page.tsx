@@ -4,6 +4,7 @@
 // this page to check whether an email has an account.
 
 import Link from "next/link";
+import { Mark } from "@/components/Icons";
 import { useState } from "react";
 import { api } from "@/lib/api";
 
@@ -23,8 +24,9 @@ export default function Forgot() {
   return (
     <div className="center-page">
       <form className="card stack auth-card" onSubmit={submit}>
-        <div className="brand" style={{ padding: 0 }}>
-          mains<span>.</span>
+        <div className="brand">
+          <Mark />
+          mains
         </div>
         <h1 style={{ fontSize: 24 }}>Reset your password</h1>
         {sent ? (

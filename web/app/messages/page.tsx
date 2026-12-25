@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Avatar } from "@/components/PostCard";
 import { api, ApiError, timeAgo, type Author, type Conversation, type DirectMessage } from "@/lib/api";
@@ -103,26 +103,25 @@ function Messages() {
   }
 
   return (
-    <div className="stack">
-      <h1>Messages</h1>
+    <div>
+      <h1 className={open || error ? "hide-open" : undefined} style={{ marginBottom: 6 }}>
+        Messages
+      </h1>
       <div className={open || error ? "dm open" : "dm"}>
-        <div className="card stack dm-list">
+        <div className="dm-list">
           {list === null ? (
-            <p className="muted" style={{ padding: 10 }}>Loading…</p>
+            <p className="muted">Loading…</p>
           ) : list.length === 0 ? (
-            <p className="muted small" style={{ padding: 10 }}>
-              No conversations yet. Open a player&apos;s profile and press Message.
-            </p>
+            <p className="muted">Open a player&apos;s profile and press Message to start.</p>
           ) : (
             list.map((c) => (
-              <button
-                key={c.id}
-                className={open?.id === c.id ? "dm-item active" : "dm-item"}
-                onClick={() => router.push(`/messages?c=${c.id}`)}
-              >
-                <Avatar name={c.with.display_name} url={c.with.avatar_url} size={40} />
-                <span className="stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
-                  <strong>{c.with.display_name}</strong>
+              <button key={c.id} className={open?.id === c.id ? "dm-item active" : "dm-item"} onClick={() => router.push(`/messages?c=${c.id}`)}>
+                <Avatar name={c.with.display_name} url={c.with.avatar_url} size={42} />
+                <span className="txt">
+                  <span className="row between nowrap">
+                    <strong className="preview">{c.with.display_name}</strong>
+                    <span className="muted small" style={{ flex: "none" }}>{timeAgo(c.last_message_at)}</span>
+                  </span>
                   <span className="muted small preview">{c.last_message}</span>
                 </span>
                 {c.unread && <span className="dot" aria-label="Unread" />}
@@ -131,47 +130,42 @@ function Messages() {
           )}
         </div>
 
-        <div className="card dm-thread">
+        <div className="dm-thread">
           {error ? (
-            <div className="stack" style={{ padding: 24 }}>
-              <p className="error">{error}</p>
-              <Link className="btn" href="/messages" style={{ alignSelf: "flex-start" }}>
-                Back to messages
-              </Link>
-            </div>
+            <p>
+              <span className="error">{error}.</span> <Link href="/messages">Back to messages</Link>
+            </p>
           ) : !open ? (
-            <div className="center-page muted">Pick a conversation</div>
+            <p className="muted">Pick a conversation.</p>
           ) : (
             <>
               <div className="dm-head">
-                <Link href="/messages" className="btn" aria-label="Back to conversations">
-                  ←
+                <Link href="/messages" className="btn hide-desktop" aria-label="Back to conversations">
+                  ‹
                 </Link>
-                <Avatar name={open.with.display_name} url={open.with.avatar_url} size={36} />
-                <Link href={`/u/${open.with.username}`}>
-                  <strong>{open.with.display_name}</strong> <span className="muted small">@{open.with.username}</span>
+                <Link href={`/u/${open.with.username}`} className="row nowrap">
+                  <Avatar name={open.with.display_name} url={open.with.avatar_url} size={32} />
+                  <strong>{open.with.display_name}</strong>
                 </Link>
               </div>
               <div className="dm-messages" aria-live="polite">
-                {msgs.length === 0 && <p className="muted small">Say hi to {open.with.display_name}.</p>}
-                {msgs.map((m) => (
-                  <div key={m.id} className={m.mine ? "bubble mine" : "bubble"}>
-                    {m.body}
-                    <div className="bubble-time">{timeAgo(m.created_at)}</div>
-                  </div>
-                ))}
+                {msgs.length === 0 && <p className="muted">Say hi to {open.with.display_name}.</p>}
+                {msgs.map((m, i) => {
+                  // The time shows once per run of messages, not under every bubble.
+                  const next = msgs[i + 1];
+                  const last = !next || next.mine !== m.mine || timeAgo(next.created_at) !== timeAgo(m.created_at);
+                  return (
+                    <Fragment key={m.id}>
+                      <div className={m.mine ? "bubble mine" : "bubble"}>{m.body}</div>
+                      {last && <span className={m.mine ? "stamp mine" : "stamp"}>{timeAgo(m.created_at)}</span>}
+                    </Fragment>
+                  );
+                })}
                 <div ref={bottom} />
               </div>
-              <form className="dm-compose" onSubmit={send}>
-                <input
-                  className="input"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={`Message ${open.with.display_name}`}
-                  maxLength={2000}
-                  aria-label="Message"
-                />
-                <button className="btn btn-primary" disabled={!draft.trim()}>
+              <form className="compose" onSubmit={send}>
+                <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Message" maxLength={2000} aria-label="Message" />
+                <button className="btn btn-primary" style={{ minHeight: 42 }} disabled={!draft.trim()}>
                   Send
                 </button>
               </form>

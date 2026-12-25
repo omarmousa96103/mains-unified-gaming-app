@@ -1,6 +1,6 @@
 "use client";
 
-// Premium skins: Mains violet (free), PlayStation-style blue and Xbox-style green.
+// Premium skins: the Mains look (free), PlayStation-style blue and Xbox-style green.
 // Each skin follows the dark/light choice. Picking one applies it at once and saves it.
 
 import { useState } from "react";
@@ -10,9 +10,9 @@ import { useTheme, type Skin } from "@/lib/theme";
 
 // [dark background, dark accent, light background, light accent]
 const SKINS: { id: Skin; name: string; hint: string; colors: [string, string, string, string] }[] = [
-  { id: "default", name: "Mains", hint: "Violet · free", colors: ["#0b0d12", "#8b7bff", "#ffffff", "#6d4aff"] },
-  { id: "cobalt", name: "Cobalt", hint: "PlayStation-style blue", colors: ["#060a14", "#3d8bff", "#ffffff", "#0062d1"] },
-  { id: "jade", name: "Jade", hint: "Xbox-style green", colors: ["#080b08", "#3cc13c", "#ffffff", "#107c10"] },
+  { id: "default", name: "Mains", hint: "Yellow", colors: ["#1d1b19", "#ffc636", "#ffffff", "#ffc636"] },
+  { id: "cobalt", name: "Cobalt", hint: "PlayStation blue", colors: ["#0b1428", "#4a94ff", "#ffffff", "#0062d1"] },
+  { id: "jade", name: "Jade", hint: "Xbox green", colors: ["#121a13", "#5ecb52", "#ffffff", "#107c10"] },
 ];
 
 export default function SkinPicker() {
@@ -38,7 +38,7 @@ export default function SkinPicker() {
   return (
     <div className="stack" style={{ gap: 10 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <strong>Skin</strong>
+        <span className="field">Skin</span>
         {!premium && <span className="chip">Premium</span>}
       </div>
       <div className="skins" role="radiogroup" aria-label="Skin">
@@ -64,7 +64,7 @@ export default function SkinPicker() {
               </span>
               <span className="stack" style={{ gap: 0 }}>
                 <strong>{s.name}</strong>
-                <span className="muted small">{locked ? `${s.hint} · Premium` : s.hint}</span>
+                <span className="muted small">{s.hint}</span>
               </span>
             </button>
           );

@@ -160,7 +160,7 @@ export function PsnLink({
       <div className="row" style={row}>
         <span>
           <strong>PlayStation</strong>
-          <span className="muted small"> · playtime and trophies</span>
+          <span className="muted small"> playtime and trophies</span>
         </span>
         <span className="row" style={{ gap: 8 }}>
           {options.psn_signin && (
@@ -330,7 +330,7 @@ export function XboxLink({
       <div className="row" style={row}>
         <span>
           <strong>Xbox</strong>
-          <span className="muted small"> · achievements and playtime</span>
+          <span className="muted small"> achievements and playtime</span>
         </span>
         <button className="btn btn-primary" onClick={() => setOpen(true)}>
           Link Xbox

@@ -9,7 +9,6 @@ import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import PostCard from "@/components/PostCard";
 import { api, type MyCommunity, type Page, type Post, type TopGame } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 
 type Filter = "all" | "friends" | "communities";
 
@@ -24,7 +23,6 @@ export default function HomePage() {
 }
 
 function Home() {
-  const { me } = useAuth();
   const joined = Number(useSearchParams().get("joined") ?? 0);
   const [top4, setTop4] = useState<TopGame[] | null>(null);
   const [communities, setCommunities] = useState<MyCommunity[] | null>(null);
@@ -53,91 +51,67 @@ function Home() {
   }
 
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 28, alignItems: "flex-start" }}>
-      <section className="stack" style={{ flex: "999 1 480px", minWidth: 0 }}>
-        <h1 className="desktop-only">Home</h1>
+    <div className="two">
+      <div>
         <DmStrip />
+        <FriendsActivity />
         {joined > 0 && (
-          <div className="card" role="status" style={{ borderColor: "var(--accent)" }}>
-            You joined {joined} {joined === 1 ? "community" : "communities"}. Welcome in, {me?.display_name}!
-          </div>
+          <p className="note" role="status">
+            You joined {joined} {joined === 1 ? "community" : "communities"}. Say hi in the chat.
+          </p>
         )}
 
-        <div className="row" role="tablist" aria-label="Feed filter" style={{ gap: 8 }}>
+        <div className="tabs" role="tablist" aria-label="Feed" style={{ marginTop: 4 }}>
           {([
-            ["all", "Everything"],
-            ["friends", "People I follow"],
-            ["communities", "My communities"],
+            ["all", "All"],
+            ["friends", "Following"],
+            ["communities", "Communities"],
           ] as [Filter, string][]).map(([id, label]) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={filter === id}
-              className={filter === id ? "btn btn-primary" : "btn"}
-              style={{ borderRadius: 999, minHeight: 40 }}
-              onClick={() => setFilter(id)}
-            >
+            <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)}>
               {label}
             </button>
           ))}
         </div>
 
-        {posts === null && <p className="muted">Loading…</p>}
+        {posts === null && <p className="card muted">Loading…</p>}
         {posts?.length === 0 && (
-          <div className="card stack" style={{ gap: 8 }}>
-            <strong>Your feed is empty</strong>
-            <span className="muted">
-              Posts from your communities and from people you follow show up here.{" "}
-              <Link href="/games">Find a game community</Link> or post in one of yours.
-            </span>
-          </div>
+          <p className="card muted">
+            Nothing here yet. <Link href="/communities">Join a community</Link> or <Link href="/search">find a friend</Link> to fill
+            your feed.
+          </p>
         )}
         {posts?.map((p) => (
           <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
         ))}
         {cursor && (
-          <button className="btn" onClick={more}>
-            Load more
+          <button className="btn" style={{ margin: "14px auto", display: "flex" }} onClick={more}>
+            Show more
           </button>
         )}
-      </section>
+      </div>
 
-      <aside className="stack" style={{ flex: "1 1 280px", minWidth: 0 }}>
-        <FriendsActivity />
-        <div className="card stack" style={{ gap: 12 }}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h2 style={{ fontSize: 15 }}>Your mains</h2>
-            <Link href="/onboarding" className="small">
+      {/* Computers only: on phones these live in the Profile and Communities tabs. */}
+      <aside className="desktop-only stack" style={{ gap: 24 }}>
+        <section>
+          <div className="row between" style={{ marginBottom: 10 }}>
+            <h2>Your mains</h2>
+            <Link href="/onboarding" className="small muted">
               Edit
             </Link>
           </div>
-          {top4?.length === 0 && (
-            <span className="muted small">
-              No mains yet. <Link href="/onboarding">Pick your Top 4</Link>
-            </span>
-          )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-            {top4?.map((g) => (
-              <GameTile key={g.game_id} title={g.title} slug={g.slug} label={`#${g.position}`} coverUrl={g.cover_url} href={`/g/${g.slug}`} />
-            ))}
+          <div className="posters" style={{ gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            {top4?.map((g) => <GameTile key={g.game_id} title={g.title} slug={g.slug} coverUrl={g.cover_url} href={`/g/${g.slug}`} />)}
           </div>
-        </div>
-        <div className="card stack" style={{ gap: 12 }}>
-          <h2 style={{ fontSize: 15 }}>Your communities</h2>
-          {communities?.length === 0 && (
-            <span className="muted small">
-              None yet. <Link href="/games">Browse games</Link>
-            </span>
-          )}
+        </section>
+        <section className="stack" style={{ gap: 7 }}>
+          <h2>Your communities</h2>
           {communities?.map((c) => (
-            <Link key={c.community_id} href={`/g/${c.game_slug}`} className="stack" style={{ gap: 0, color: "var(--text)" }}>
-              <span style={{ fontWeight: 600 }}>{c.game_title}</span>
-              <span className="muted small">
-                {c.member_count.toLocaleString()} {c.member_count === 1 ? "member" : "members"}
-              </span>
+            <Link key={c.community_id} href={`/g/${c.game_slug}`} className="row between nowrap">
+              <span className="preview">{c.game_title}</span>
+              <span className="muted small">{c.member_count.toLocaleString()}</span>
             </Link>
           ))}
-        </div>
+        </section>
       </aside>
     </div>
   );

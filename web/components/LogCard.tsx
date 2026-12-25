@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Cover } from "@/components/GameTile";
 import { Avatar } from "@/components/PostCard";
+import { HeartIcon, ReplayIcon } from "@/components/Icons";
+import MoreMenu from "@/components/MoreMenu";
 import ReportButton from "@/components/ReportButton";
 import { Stars } from "@/components/Stars";
 import { api, duration, LOG_PLATFORMS, type GameLog } from "@/lib/api";
@@ -52,83 +54,72 @@ export default function LogCard({
     onDeleted?.(l.id);
   }
 
-  const bits = [
-    l.playthrough === "replay" ? "Replay" : "First time",
-    l.status === "dropped" ? "Dropped" : null,
-    platformLabel(l.platform),
-    `${l.status === "dropped" ? "Stopped" : "Finished"} ${formatDay(l.finished_on)}`,
-  ].filter(Boolean);
+  const where = platformLabel(l.platform);
+  const when = `${l.status === "dropped" ? "Dropped" : "Finished"} ${formatDay(l.finished_on)}${where ? ` on ${where}` : ""}`;
 
   return (
-    <article className="card" style={{ display: "flex", gap: 14 }}>
+    <article className="item">
       {showGame ? (
         <Link href={`/g/${l.game.slug}`} aria-label={l.game.title}>
-          <Cover title={l.game.title} slug={l.game.slug} url={l.game.cover_url} size={56} />
+          <Cover title={l.game.title} slug={l.game.slug} url={l.game.cover_url} size={46} />
         </Link>
       ) : (
         <Link href={`/u/${l.author.username}`} aria-label={l.author.display_name}>
-          <Avatar name={l.author.display_name} url={l.author.avatar_url} />
+          <Avatar name={l.author.display_name} url={l.author.avatar_url} size={34} />
         </Link>
       )}
-      <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
-        <div className="row" style={{ gap: 8 }}>
-          {showGame ? (
-            <Link href={`/g/${l.game.slug}`} style={{ color: "var(--text)", fontWeight: 700 }}>
-              {l.game.title}
-            </Link>
-          ) : (
-            <Link href={`/u/${l.author.username}`} style={{ color: "var(--text)", fontWeight: 700 }}>
-              {l.author.display_name}
-            </Link>
+      <div className="body">
+        <div className="row nowrap" style={{ gap: 8 }}>
+          <Link href={showGame ? `/g/${l.game.slug}` : `/u/${l.author.username}`}>
+            <strong>{showGame ? l.game.title : l.author.display_name}</strong>
+          </Link>
+          <Stars rating={l.rating} size={14} />
+          {l.playthrough === "replay" && (
+            <span className="muted" title="Replay">
+              <ReplayIcon />
+            </span>
           )}
-          <Stars rating={l.rating} />
+          {me && (l.mine || me.is_admin || l.review) && (
+            <MoreMenu>
+              {l.mine && onEdit && (
+                <button className="link-btn" onClick={() => onEdit(l)}>
+                  Edit
+                </button>
+              )}
+              {(l.mine || me.is_admin) && (
+                <button className="link-btn" onClick={remove}>
+                  Delete
+                </button>
+              )}
+              {!l.mine && l.review && <ReportButton targetType="review" targetId={l.id} />}
+            </MoreMenu>
+          )}
         </div>
         <span className="muted small">
-          {bits.join(" · ")}
-          {l.verified_minutes ? (
-            <span className="chip" style={{ marginLeft: 6 }} title="Playtime from a linked account">
-              ✓ {duration(l.verified_minutes)} verified
-            </span>
-          ) : null}
+          {when}
+          {l.verified_minutes ? `, ${duration(l.verified_minutes)} verified` : ""}
         </span>
         {l.review &&
           (l.spoilers && !revealed && !l.mine ? (
-            <div className="spoiler-cover">
-              <span className="small">This review has spoilers.</span>
-              <button type="button" className="btn" style={{ minHeight: 34 }} onClick={() => setRevealed(true)}>
+            <span className="small">
+              This review has spoilers.{" "}
+              <button type="button" className="link-btn inline-link" onClick={() => setRevealed(true)}>
                 Show review
               </button>
-            </div>
+            </span>
           ) : (
-            <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {l.spoilers && <span className="chip" style={{ marginRight: 6 }}>Spoilers</span>}
+            <p className="text">
               {l.review}
+              {l.spoilers && <span className="chip" style={{ marginLeft: 6 }}>Spoilers</span>}
             </p>
           ))}
-        <div className="row" style={{ gap: 12 }}>
-          {l.review && (
-            <button
-              className="link-btn"
-              style={{ color: l.liked_by_me ? "var(--bad)" : undefined, fontSize: 13 }}
-              aria-pressed={l.liked_by_me}
-              onClick={toggleLike}
-              disabled={!me || l.mine}
-            >
-              {l.liked_by_me ? "♥" : "♡"} {l.like_count}
+        {l.review && (
+          <div className="actions">
+            <button className={l.liked_by_me ? "act on" : "act"} aria-pressed={l.liked_by_me} aria-label={`Like, ${l.like_count}`} onClick={toggleLike} disabled={!me || l.mine}>
+              <HeartIcon /> {l.like_count || ""}
             </button>
-          )}
-          {l.mine && onEdit && (
-            <button className="link-btn" onClick={() => onEdit(l)}>
-              Edit
-            </button>
-          )}
-          {(l.mine || me?.is_admin) && (
-            <button className="link-btn danger" onClick={remove}>
-              Delete
-            </button>
-          )}
-          {me && !l.mine && l.review && <ReportButton targetType="review" targetId={l.id} />}
-        </div>
+          </div>
+        )}
       </div>
     </article>
   );

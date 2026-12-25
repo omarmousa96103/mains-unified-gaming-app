@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { useTheme, type FontSize, type ThemeChoice } from "@/lib/theme";
 import PictureSettings from "@/components/PictureSettings";
 import CompetitiveSettings from "@/components/CompetitiveSettings";
+import Fold from "@/components/Fold";
 import SkinPicker from "@/components/SkinPicker";
 
 export default function SettingsPage() {
@@ -72,16 +73,11 @@ function Settings() {
   }
 
   return (
-    <>
-      <form
-        className="stack"
-        style={{ maxWidth: 560, gap: 20 }}
-        onSubmit={save}
-      >
-        <h1>Settings</h1>
+    <div className="narrow">
+      <h1 style={{ marginBottom: 4 }}>Settings</h1>
 
-        <div className="card stack">
-          <h2>Profile</h2>
+      <Fold title="Edit profile">
+        <form className="stack" onSubmit={save}>
           <PictureSettings />
           <label className="field">
             Display name
@@ -115,14 +111,55 @@ function Settings() {
               onChange={set("pronouns")}
             />
           </label>
+            <div className="row">
+              <button className="btn btn-primary">Save</button>
+              {status && (
+                <span className={status.ok ? "muted" : "error"} role="status">
+                  {status.text}
+                </span>
+              )}
+            </div>
+        </form>
+      </Fold>
+
+      <Fold title="Appearance" id="appearance">
+        <div className="field">
+          Theme
+          <div className="seg" style={{ alignSelf: "flex-start" }} role="radiogroup" aria-label="Theme">
+            {(["system", "dark", "light"] as ThemeChoice[]).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={theme === t} onClick={() => setTheme(t)}>
+                {t === "system" ? "Auto" : t === "dark" ? "Dark" : "Light"}
+              </button>
+            ))}
+          </div>
         </div>
+        <div className="field">
+          Text size
+          <div className="seg" style={{ alignSelf: "flex-start", alignItems: "center" }} role="radiogroup" aria-label="Text size">
+            {(
+              [
+                ["small", "Small", 13],
+                ["normal", "Normal", 15],
+                ["large", "Large", 17],
+                ["xlarge", "Extra large", 19],
+              ] as [FontSize, string, number][]
+            ).map(([f, label, px]) => (
+              <button key={f} type="button" role="radio" aria-checked={fontSize === f} aria-label={label} style={{ fontSize: px }} onClick={() => setFontSize(f)}>
+                Aa
+              </button>
+            ))}
+          </div>
+        </div>
+        <SkinPicker />
+      </Fold>
 
-        <Suspense>
-          <LinkedAccounts />
-        </Suspense>
+      <Suspense>
+        <LinkedAccounts />
+      </Suspense>
+      <CompetitiveSettings />
 
-        <div className="card stack">
-          <h2>Privacy</h2>
+      <Fold title="Privacy">
+        <form className="stack" onSubmit={save}>
           {me.is_minor && (
             <p className="muted small" style={{ margin: 0 }}>
               Because you&apos;re under 18, only friends (people you both
@@ -157,68 +194,24 @@ function Settings() {
               <option value="nobody">Nobody</option>
             </select>
           </label>
-        </div>
+            <div className="row">
+              <button className="btn btn-primary">Save</button>
+              {status && (
+                <span className={status.ok ? "muted" : "error"} role="status">
+                  {status.text}
+                </span>
+              )}
+            </div>
+        </form>
+      </Fold>
 
-        <CompetitiveSettings />
-
-        <DailyRankToggle />
-
-        <div className="card stack" id="appearance">
-          <h2>Appearance</h2>
-          <strong className="small">Theme</strong>
-          <div className="row" role="radiogroup" aria-label="Theme">
-            {(["system", "dark", "light"] as ThemeChoice[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={theme === t}
-                className={theme === t ? "btn btn-primary" : "btn"}
-                onClick={() => setTheme(t)}
-              >
-                {t === "system" ? "System" : t === "dark" ? "Dark" : "Light"}
-              </button>
-            ))}
-          </div>
-          <SkinPicker />
-          <strong className="small">Text size</strong>
-          <div className="row" role="radiogroup" aria-label="Text size">
-            {(
-              [
-                ["small", "Small", 13],
-                ["normal", "Normal", 15],
-                ["large", "Large", 17],
-                ["xlarge", "Extra large", 19],
-              ] as [FontSize, string, number][]
-            ).map(([f, label, px]) => (
-              <button
-                key={f}
-                type="button"
-                role="radio"
-                aria-checked={fontSize === f}
-                className={fontSize === f ? "btn btn-primary" : "btn"}
-                style={{ fontSize: px }}
-                onClick={() => setFontSize(f)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <span className="muted small">Theme and text size are saved on this device.</span>
-        </div>
-
-        <div className="row">
-          <button className="btn btn-primary">Save changes</button>
-          {status && (
-            <span className={status.ok ? "muted" : "error"} role="status">
-              {status.text}
-            </span>
-          )}
-        </div>
-      </form>
+      <DailyRankToggle />
       <AccountLinks />
       <DeleteAccount />
-    </>
+      <p className="muted small" style={{ paddingTop: 16 }}>
+        <Link href="/privacy">Privacy policy</Link> and <Link href="/terms">terms of service</Link>
+      </p>
+    </div>
   );
 }
 
@@ -245,8 +238,7 @@ function DeleteAccount() {
   }
 
   return (
-    <div className="card stack" style={{ marginTop: 24, maxWidth: 560 }}>
-      <h2>Delete account</h2>
+    <Fold title="Delete account">
       <p className="muted small" style={{ margin: 0 }}>
         Your profile disappears right away and everything is erased after 30
         days. Log back in before then to cancel.
@@ -296,7 +288,7 @@ function DeleteAccount() {
           </div>
         </div>
       )}
-    </div>
+    </Fold>
   );
 }
 
@@ -305,8 +297,7 @@ function DailyRankToggle() {
   const { me, refresh } = useAuth();
   const [on, setOn] = useState(me?.notify_daily_rank ?? true);
   return (
-    <div className="card stack">
-      <h2>Notifications</h2>
+    <Fold title="Notifications">
       <label className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
         <input
           type="checkbox"
@@ -324,39 +315,34 @@ function DailyRankToggle() {
         />
         Daily ladder update (&quot;you moved up 3 places on Elden Ring&quot;) for your Top 4 games
       </label>
-    </div>
+    </Fold>
   );
 }
 
-// On phones there's no side menu, so moderation and log out live here too.
+// Moderation (for moderators) and log out.
 function AccountLinks() {
   const { me, logout } = useAuth();
   const { setSkin } = useTheme();
   if (!me) return null;
   return (
-    <div className="card stack" style={{ marginTop: 24, maxWidth: 560 }}>
-      <h2>Account</h2>
-      <div className="row">
-        {(me.moderates || me.is_admin) && (
-          <Link className="btn" href="/moderation">
-            Moderation
-          </Link>
-        )}
-        <button
-          type="button"
-          className="btn"
-          onClick={async () => {
-            await logout();
-            setSkin("default");
-            window.location.href = "/login";
-          }}
-        >
-          Log out
-        </button>
-      </div>
-      <span className="small muted">
-        <Link href="/privacy">Privacy policy</Link> · <Link href="/terms">Terms of service</Link>
-      </span>
-    </div>
+    <>
+      {(me.moderates || me.is_admin) && (
+        <Link className="nav-row" style={{ borderTop: 0, borderBottom: "1px solid var(--border)", fontSize: 17, fontWeight: 500 }} href="/moderation">
+          Moderation
+        </Link>
+      )}
+      <button
+        type="button"
+        className="nav-row"
+        style={{ borderTop: 0, borderBottom: "1px solid var(--border)", fontSize: 17, fontWeight: 500 }}
+        onClick={async () => {
+          await logout();
+          setSkin("default");
+          window.location.href = "/login";
+        }}
+      >
+        Log out
+      </button>
+    </>
   );
 }

@@ -1,12 +1,15 @@
 "use client";
 
-// "Friends' activity" on the home page: what people you follow played lately, the most played
-// game this week, and games they just completed. Verified data from linked platforms only.
+// "Friends are playing" on Home: one poster per friend and game, with how long they played.
+// A game they just completed says so. Verified data from linked platforms only.
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Poster } from "@/components/GameTile";
 import { Avatar } from "@/components/PostCard";
-import { api, duration, platformName, timeAgo, type Activity } from "@/lib/api";
+import { api, duration, timeAgo, type Activity, type Author, type GameRef } from "@/lib/api";
+
+type Item = { player: Author; game: GameRef; line: string };
 
 export default function FriendsActivity() {
   const [a, setA] = useState<Activity | null>(null);
@@ -15,74 +18,43 @@ export default function FriendsActivity() {
   }, []);
   if (!a) return null;
 
-  // Latest session per player and game, so one long evening doesn't fill the list.
+  // One entry per friend and game. Finishing a game beats having played it.
+  const items: Item[] = [];
   const seen = new Set<string>();
-  const sessions = a.sessions.filter((s) => {
-    const key = `${s.player.username}/${s.game.slug}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const empty = sessions.length === 0 && a.completions.length === 0 && a.weekly_players.length === 0;
+  const add = (i: Item) => {
+    const key = `${i.player.username}/${i.game.slug}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      items.push(i);
+    }
+  };
+  a.completions.forEach((c) => add({ ...c, line: `Completed ${timeAgo(c.at)}` }));
+  a.sessions.forEach((s) => add({ ...s, line: `${duration(s.minutes)}, ${timeAgo(s.ended_at)}` }));
+  if (items.length === 0) return null;
 
   return (
-    <div className="card stack" style={{ gap: 12 }}>
-      <h2 style={{ fontSize: 15 }}>Friends&apos; activity</h2>
-      {empty ? (
-        <span className="muted small">
-          When people you follow link their platforms and play, you&apos;ll see their sessions and weekly top games here.
-        </span>
-      ) : (
-        <>
-          {a.top_game && (
-            <Link href={`/g/${a.top_game.game.slug}`} className="small" style={{ color: "var(--text)" }}>
-              🔥 <strong>{a.top_game.game.title}</strong> was your people&apos;s most played game this week
-              <span className="muted">
-                {" "}
-                · {duration(a.top_game.minutes)} by {a.top_game.players} {a.top_game.players === 1 ? "player" : "players"}
-              </span>
-            </Link>
-          )}
-          {a.completions.map((c) => (
-            <div key={`c-${c.player.username}-${c.game.slug}`} className="row small" style={{ gap: 10, flexWrap: "nowrap" }}>
-              <Avatar name={c.player.display_name} url={c.player.avatar_url} size={30} />
-              <span>
-                <Link href={`/u/${c.player.username}`}><strong>{c.player.display_name}</strong></Link> just completed{" "}
-                <Link href={`/g/${c.game.slug}`}>{c.game.title}</Link>
-                <span className="muted"> · all {c.trophies} {c.platform === "psn" ? "trophies" : "achievements"} · {timeAgo(c.at)}</span>
-              </span>
-            </div>
-          ))}
-          {a.weekly_players.slice(0, 3).map((w) => (
-            <div key={`w-${w.player.username}`} className="row small" style={{ gap: 10, flexWrap: "nowrap" }}>
-              <Avatar name={w.player.display_name} url={w.player.avatar_url} size={30} />
-              <span>
-                <Link href={`/u/${w.player.username}`}><strong>{w.player.display_name}</strong></Link> played{" "}
-                <Link href={`/g/${w.game.slug}`}>{w.game.title}</Link> the most this week
-                <span className="muted"> · {duration(w.minutes)}</span>
-              </span>
-            </div>
-          ))}
-          {sessions.length > 0 && (
-            <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-              <span className="muted" style={{ fontSize: 12 }}>Latest sessions</span>
-              {sessions.slice(0, 5).map((s) => (
-                <div key={`s-${s.player.username}-${s.game.slug}`} className="row small" style={{ gap: 10, flexWrap: "nowrap" }}>
-                  <Avatar name={s.player.display_name} url={s.player.avatar_url} size={30} />
-                  <span>
-                    <Link href={`/u/${s.player.username}`}><strong>{s.player.display_name}</strong></Link> played{" "}
-                    <Link href={`/g/${s.game.slug}`}>{s.game.title}</Link>
-                    <span className="muted">
-                      {" "}
-                      · {duration(s.minutes)} on {platformName(s.platform)} · {timeAgo(s.ended_at)}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </div>
+    <section className="section" style={{ borderTop: 0 }}>
+      <div className="head">
+        <h2>Friends are playing</h2>
+      </div>
+      <div className="reel">
+        {items.slice(0, 12).map((i) => (
+          <figure key={`${i.player.username}/${i.game.slug}`}>
+            <span style={{ position: "relative", display: "block" }}>
+              <Link href={`/g/${i.game.slug}`} aria-label={i.game.title}>
+                <Poster title={i.game.title} slug={i.game.slug} url={i.game.cover_url} />
+              </Link>
+              <Link href={`/u/${i.player.username}`} className="who" aria-label={i.player.display_name}>
+                <Avatar name={i.player.display_name} url={i.player.avatar_url} size={26} />
+              </Link>
+            </span>
+            <figcaption>
+              <b>{i.player.display_name.split(" ")[0]}</b>
+              {i.line}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }

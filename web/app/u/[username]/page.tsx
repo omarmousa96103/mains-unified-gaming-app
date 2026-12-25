@@ -1,6 +1,6 @@
 "use client";
 
-// Public profile: name, bio, joined date, roles, Top 4, followers, follow button.
+// Public profile: who they are, their four mains, what they finished lately. Diary and posts in tabs.
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -12,8 +12,13 @@ import CompetitiveCards from "@/components/CompetitiveCards";
 import { useAuth } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
-import PostCard from "@/components/PostCard";
-import { api, ApiError, platformName, uploadPicture, type Page, type Post, type Profile } from "@/lib/api";
+import MoreMenu from "@/components/MoreMenu";
+import PostCard, { Avatar } from "@/components/PostCard";
+import { ReplayIcon, ReviewIcon } from "@/components/Icons";
+import { Stars } from "@/components/Stars";
+import { api, ApiError, platformName, uploadPicture, type Diary, type Page, type Post, type Profile } from "@/lib/api";
+
+type Tab = "Profile" | "Diary" | "Posts";
 
 export default function ProfilePage() {
   return (
@@ -30,12 +35,16 @@ function ProfileView() {
   const [busy, setBusy] = useState(false);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [editPosters, setEditPosters] = useState(false);
+  const [diary, setDiary] = useState<Diary | null>(null);
+  const [tab, setTab] = useState<Tab>("Profile");
   const { me } = useAuth();
   const reload = () => api<Profile>(`/users/${username}`).then(setProfile);
 
   useEffect(() => {
     setProfile(null);
     setNotFound(false);
+    setDiary(null);
+    api<Diary>(`/users/${username}/logs`).then(setDiary).catch(() => {});
     api<Profile>(`/users/${username}`)
       .then(setProfile)
       .catch((e) => e instanceof ApiError && e.status === 404 && setNotFound(true));
@@ -59,154 +68,168 @@ function ProfileView() {
   if (!profile) return <p className="muted">Loading…</p>;
 
   const joined = new Date(profile.member_since).toLocaleDateString("en", { month: "long", year: "numeric" });
-  const subtitle = ["@" + profile.username, profile.pronouns, profile.gender, `Member since ${joined}`].filter(Boolean);
-  const friends = profile.is_following && profile.follows_you;
+  const roles = [
+    profile.roles.admin && "Admin",
+    profile.roles.premium && "Premium",
+    ...profile.roles.moderator_of.map((g) => `${g} mod`),
+  ].filter(Boolean) as string[];
+  const recent = diary?.items.slice(0, 4) ?? [];
 
   return (
     // data-skin: visitors see the owner's skin on their profile.
-    <div className="stack" style={{ gap: 24, maxWidth: 1000 }} data-skin={profile.skin}>
-      <section className="card" style={{ padding: 0, overflow: "hidden" }}>
-        <div
-          role={profile.banner_url ? "img" : undefined}
-          aria-label={profile.banner_url ? `${profile.display_name}'s banner` : undefined}
-          style={{
-            height: 180,
-            background: profile.banner_url ? `url(${profile.banner_url}) center / cover` : "var(--accent)",
-            opacity: profile.banner_url ? 1 : 0.85,
-          }}
-        />
-        <div className="stack" style={{ padding: "0 24px 24px", gap: 14 }}>
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", marginTop: -44, position: "relative" }}>
-            {profile.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                className="avatar"
-                src={profile.avatar_url}
-                alt=""
-                style={{ width: 96, height: 96, border: "5px solid var(--surface)", objectFit: "cover" }}
-              />
-            ) : (
-              <div
-                className="avatar"
-                style={{ width: 96, height: 96, fontSize: 38, border: "5px solid var(--surface)", fontFamily: "Space Grotesk" }}
-                aria-hidden="true"
-              >
-                {profile.display_name[0]?.toUpperCase()}
-              </div>
-            )}
-            {profile.is_self ? (
-              <Link className="btn" href="/settings">
-                Edit profile
-              </Link>
-            ) : (
-              <div className="row" style={{ gap: 8 }}>
-                <Link className="btn" href={`/messages?to=${profile.username}`}>
-                  Message
-                </Link>
-                <button
-                  className={profile.is_following ? "btn" : "btn btn-primary"}
-                  onClick={toggleFollow}
-                  disabled={busy}
-                  aria-pressed={profile.is_following}
-                >
-                  {profile.is_following ? "Following" : profile.follows_you ? "Follow back" : "Follow"}
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="stack" style={{ gap: 4 }}>
+    <div className="profile" data-skin={profile.skin}>
+      <div className="narrow">
+        {profile.banner_url && (
+          <div className="banner" role="img" aria-label={`${profile.display_name}'s banner`} style={{ backgroundImage: `url(${profile.banner_url})` }} />
+        )}
+        <header className="who-head">
+          <Avatar name={profile.display_name} url={profile.avatar_url} size={84} />
+          <div>
             <h1>{profile.display_name}</h1>
-            <span className="muted small">{subtitle.join(" · ")}</span>
+            <span className="muted small">
+              @{profile.username}
+              {profile.pronouns && `, ${profile.pronouns}`}
+              {profile.gender && `, ${profile.gender}`}
+            </span>
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            {profile.roles.admin && <span className="chip">Admin</span>}
-            {profile.roles.premium && <span className="chip chip-accent">Premium</span>}
-            {profile.roles.verified && <span className="chip">Verified</span>}
-            {profile.roles.moderator_of.map((g) => (
-              <span key={g} className="chip">
-                Mod · {g}
-              </span>
-            ))}
-            {friends && <span className="chip">Friends</span>}
-            {!profile.is_self && profile.follows_you && !profile.is_following && <span className="chip">Follows you</span>}
-            {!profile.is_self && <ReportButton targetType="user" username={profile.username} label="Report player" />}
-          </div>
-          {profile.bio && <p style={{ margin: 0, maxWidth: 640 }}>{profile.bio}</p>}
-          {profile.linked.length > 0 && (
-            <div className="row small" style={{ gap: 6 }}>
-              <span className="muted">Linked</span>
-              {profile.linked.map((l) => (
-                <span key={l.platform} className="chip">
-                  {platformName(l.platform)}
-                  {l.gamertag ? ` · ${l.gamertag}` : ""}
+          {profile.bio && <p style={{ maxWidth: 420 }}>{profile.bio}</p>}
+          {roles.length > 0 && (
+            <div className="row" style={{ gap: 5, justifyContent: "center" }}>
+              {roles.map((r) => (
+                <span key={r} className={r === "Premium" ? "chip chip-accent" : "chip"}>
+                  {r}
                 </span>
               ))}
             </div>
           )}
-          <div className="row" style={{ gap: 24 }}>
+          <div className="counts small">
             <span>
               <strong>{profile.followers_count}</strong> <span className="muted">followers</span>
             </span>
             <span>
               <strong>{profile.following_count}</strong> <span className="muted">following</span>
             </span>
+            {diary && (
+              <span>
+                <strong>{diary.total}</strong> <span className="muted">finished</span>
+              </span>
+            )}
           </div>
-        </div>
-      </section>
-
-      <Badges badges={profile.badges} />
-
-      <section className="stack">
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <h2>Mains</h2>
-          {profile.is_self && (
+          {!profile.is_self && (
             <div className="row" style={{ gap: 8 }}>
-              {me?.is_premium && profile.top4.length > 0 && (
-                <button className={editPosters ? "btn btn-primary" : "btn"} onClick={() => setEditPosters(!editPosters)}>
-                  {editPosters ? "Done" : "Posters"}
-                </button>
-              )}
-              <Link className="btn" href="/onboarding?from=profile">
-                Edit Top 4
+              <button
+                className={profile.is_following ? "btn" : "btn btn-primary"}
+                onClick={toggleFollow}
+                disabled={busy}
+                aria-pressed={profile.is_following}
+              >
+                {profile.is_following ? (profile.follows_you ? "Friends" : "Following") : profile.follows_you ? "Follow back" : "Follow"}
+              </button>
+              <Link className="btn" href={`/messages?to=${profile.username}`}>
+                Message
               </Link>
+              {me && (
+                <MoreMenu>
+                  <ReportButton targetType="user" username={profile.username} label="Report player" />
+                </MoreMenu>
+              )}
             </div>
           )}
+        </header>
+
+        <div className="tabs center" role="tablist" aria-label="Profile sections">
+          {(["Profile", "Diary", "Posts"] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+              {t}
+            </button>
+          ))}
         </div>
-        {profile.top4.length === 0 ? (
-          <p className="muted">
-            No Top 4 yet.{" "}
-            {profile.is_self && <Link href="/onboarding?from=profile">Pick your mains</Link>}
-          </p>
-        ) : (
-          <div className="grid4">
-            {profile.top4.map((g) => (
-              <div key={g.slug} className="stack" style={{ gap: 6 }}>
-                <GameTile
-                  title={g.title}
-                  slug={g.slug}
-                  label={`#${g.position}`}
-                  coverUrl={g.poster_url ?? g.cover_url}
-                  poster={!!g.poster_url}
-                  href={editPosters ? undefined : `/g/${g.slug}`}
-                />
-                {editPosters && <PosterControls position={g.position} hasPoster={!!g.poster_url} onDone={reload} />}
+
+        {tab === "Profile" && (
+          <>
+            <section className="section" style={{ borderTop: 0 }}>
+              <div className="head">
+                <h2>Mains</h2>
+                {profile.is_self && (
+                  <span className="row" style={{ gap: 16 }}>
+                    {me?.is_premium && profile.top4.length > 0 && (
+                      <button className="link-btn" onClick={() => setEditPosters(!editPosters)}>
+                        {editPosters ? "Done" : "Change posters"}
+                      </button>
+                    )}
+                    <Link href="/onboarding?from=profile">Edit Top 4</Link>
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
+              {profile.top4.length === 0 && !profile.is_self ? (
+                <p className="muted">{profile.display_name} hasn&apos;t picked any yet.</p>
+              ) : (
+                <div className="posters">
+                  {[1, 2, 3, 4].map((pos) => {
+                    const g = profile.top4.find((x) => x.position === pos);
+                    if (!g)
+                      return profile.is_self ? (
+                        <Link key={pos} className="slot" href="/onboarding?from=profile" aria-label="Pick a game">
+                          +
+                        </Link>
+                      ) : null;
+                    return (
+                      <div key={pos} className="stack" style={{ gap: 6 }}>
+                        <GameTile title={g.title} slug={g.slug} coverUrl={g.poster_url ?? g.cover_url} href={editPosters ? undefined : `/g/${g.slug}`} />
+                        {editPosters && <PosterControls position={g.position} hasPoster={!!g.poster_url} onDone={reload} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {recent.length > 0 && (
+              <section className="section" style={{ paddingBottom: 0 }}>
+                <div className="head">
+                  <h2>Recently logged</h2>
+                </div>
+                <div className="posters">
+                  {recent.map((l) => (
+                    <figure key={l.id}>
+                      <GameTile title={l.game.title} slug={l.game.slug} coverUrl={l.game.cover_url} href={`/g/${l.game.slug}`} />
+                      <figcaption className="row nowrap" style={{ gap: 5 }}>
+                        <Stars rating={l.rating} size={12} />
+                        {l.playthrough === "replay" && <ReplayIcon />}
+                        {l.review && <ReviewIcon />}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+                <button className="nav-row" style={{ marginTop: 14 }} onClick={() => setTab("Diary")}>
+                  Full diary
+                </button>
+              </section>
+            )}
+
+            <Badges badges={profile.badges} />
+            <CompetitiveCards username={profile.username} />
+
+            <p className="section muted small">
+              Joined {joined}
+              {profile.linked.length > 0 &&
+                `. Verified on ${profile.linked.map((l) => platformName(l.platform) + (l.gamertag ? ` as ${l.gamertag}` : "")).join(", ")}`}
+              .
+            </p>
+          </>
         )}
-      </section>
 
-      <CompetitiveCards username={profile.username} />
+        {tab === "Diary" && <DiarySection username={profile.username} diary={diary} setDiary={setDiary} />}
 
-      <DiarySection username={profile.username} />
-
-      <section className="stack">
-        <h2>Posts</h2>
-        {posts?.length === 0 && <p className="muted">No posts yet.</p>}
-        {posts?.map((p) => (
-          <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
-        ))}
-      </section>
+        {tab === "Posts" && (
+          <>
+            {posts?.length === 0 && <p className="card muted">No posts yet.</p>}
+            {posts?.map((p) => (
+              <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />
+            ))}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -230,13 +253,13 @@ function PosterControls({ position, hasPoster, onDone }: { position: number; has
   }
   return (
     <div className="stack" style={{ gap: 4 }}>
-      <label className="btn" style={{ minHeight: 34, fontSize: 13, cursor: "pointer" }}>
-        {busy ? "Saving…" : hasPoster ? "Change poster" : "Upload poster"}
+      <label className="link-btn">
+        {busy ? "Saving…" : hasPoster ? "Replace" : "Upload"}
         <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={(e) => e.target.files?.[0] && set(e.target.files[0])} />
       </label>
       {hasPoster && (
         <button className="link-btn" disabled={busy} onClick={() => set(null)}>
-          Use the game cover
+          Use cover
         </button>
       )}
       {error && <span className="error small">{error}</span>}

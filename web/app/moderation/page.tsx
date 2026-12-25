@@ -51,14 +51,12 @@ function Moderation() {
           {me.is_admin ? "You're the admin: you see reports from every community." : "Reports and bans for the communities you moderate."}
         </span>
       </div>
-      <div className="row" role="tablist" style={{ gap: 8 }}>
+      <div className="tabs" role="tablist">
         {tabs.map(([id, label]) => (
           <button
             key={id}
             role="tab"
             aria-selected={tab === id}
-            className={tab === id ? "btn btn-primary" : "btn"}
-            style={{ borderRadius: 999, minHeight: 40 }}
             onClick={() => setTab(id)}
           >
             {label}

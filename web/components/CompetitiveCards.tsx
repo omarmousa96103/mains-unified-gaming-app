@@ -25,18 +25,19 @@ export default function CompetitiveCards({ username }: { username: string }) {
   }, [username]);
   if (items.length === 0) return null;
   return (
-    <section className="stack" style={{ gap: 10 }}>
-      <h2>Competitive</h2>
-      <div className="row" style={{ gap: 10, alignItems: "stretch" }}>
+    <section className="section">
+      <div className="head">
+        <h2>Competitive</h2>
+      </div>
+      <div className="stack">
         {items.map((c) => (
-          <div key={c.game} className="card stack" style={{ gap: 6, flex: "1 1 220px" }}>
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <strong>{GAMES.find((g) => g.id === c.game)?.name}</strong>
+          <div key={c.game} className="stack" style={{ gap: 4 }}>
+            <span>
+              <strong>{GAMES.find((g) => g.id === c.game)?.name}</strong> <span className="muted">{c.handle}</span>{" "}
               <span className="chip" title={c.verified ? "Proven to be theirs" : "Name entered by the player; can't be proven"}>
-                {c.verified ? "✓ Verified" : "Not verified"}
+                {c.verified ? "Verified" : "Not verified"}
               </span>
-            </div>
-            <span className="muted small">{c.handle}</span>
+            </span>
             <div className="stat-row">
               {lines(c).map(([k, val]) => (
                 <span key={k}>

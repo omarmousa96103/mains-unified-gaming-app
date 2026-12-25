@@ -40,10 +40,10 @@ export default function PictureSettings() {
     <div className="stack" style={{ gap: 10 }}>
       <div
         style={{
-          height: 110,
-          borderRadius: 12,
-          background: banner ? `url(${banner}) center / cover` : "var(--accent)",
-          opacity: banner ? 1 : 0.85,
+          height: 90,
+          borderRadius: 6,
+          background: banner ? `url(${banner}) center / cover` : "var(--surface-2)",
+          
         }}
         aria-hidden="true"
       />

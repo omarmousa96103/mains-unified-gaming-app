@@ -3,6 +3,7 @@
 // Settings: add your Fortnite, Apex Legends or CS2 (FACEIT) name to show competitive stats.
 
 import { useEffect, useState } from "react";
+import Fold from "@/components/Fold";
 import { api, ApiError, type Competitive, type LinkOptions } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -45,14 +46,13 @@ export default function CompetitiveSettings() {
   }
 
   return (
-    <div className="card stack">
-      <h2>Competitive stats</h2>
+    <Fold title="Competitive stats">
       <p className="muted small" style={{ margin: 0 }}>Show your rank and stats on your profile. Valorant comes after Riot approves Mains.</p>
       {mine.map((c) => (
         <div key={c.game} className="row" style={{ justifyContent: "space-between", borderTop: "1px solid var(--border)", paddingTop: 10 }}>
           <span>
             <strong>{GAMES.find((g) => g.id === c.game)?.name}</strong> <span className="muted">· {c.handle}</span>{" "}
-            {c.verified ? <span className="chip">✓ Verified</span> : <span className="chip">Not verified</span>}
+            {c.verified ? <span className="chip">Verified</span> : <span className="chip">Not verified</span>}
           </span>
           <button
             type="button"
@@ -105,6 +105,6 @@ export default function CompetitiveSettings() {
           </button>
         </form>
       )}
-    </div>
+    </Fold>
   );
 }
