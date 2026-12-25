@@ -2,7 +2,7 @@
 
 // Look of the site, in two parts:
 // - theme: dark / light / system  -> data-theme on <html>
-// - skin:  default (Mains violet) / cobalt (PlayStation-style blue) / jade (Xbox-style green)
+// - skin:  default (Mains yellow) / cobalt (PlayStation-style blue) / jade (Xbox-style green)
 //          -> data-skin on <html>. The two non-default skins are Premium; each has dark and light.
 // Both are saved in localStorage (so the page paints right away) and on the account (PATCH /me).
 
