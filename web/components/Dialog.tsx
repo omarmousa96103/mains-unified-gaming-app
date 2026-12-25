@@ -32,7 +32,10 @@ export default function Dialog({
       ref={ref}
       className="dialog"
       aria-label={title}
-      onClose={onClose}
+      // A dialog opened from inside this one closes on its own; that must not close this one too.
+      onClose={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose(); // click on the dimmed background
       }}

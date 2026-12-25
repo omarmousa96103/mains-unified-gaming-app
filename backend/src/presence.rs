@@ -68,6 +68,10 @@ pub async fn record(db: &PgPool, account: Uuid, s: &Status) -> Result<u64, sqlx:
     sqlx::query(
         "INSERT INTO presence (platform_account_id, online, game_name) VALUES ($1, $2, $3)
          ON CONFLICT (platform_account_id) DO UPDATE SET online = $2, game_name = $3, checked_at = now(),
+             -- Only count play time when we saw the game start: not on the first check or after a long gap.
+             game_since = CASE WHEN NOT $2 OR $3::text IS NULL OR presence.checked_at < now() - interval '30 minutes' THEN NULL
+                               WHEN presence.online AND presence.game_name = $3 THEN presence.game_since
+                               ELSE now() END,
              notified_at = CASE WHEN $4 THEN now() ELSE presence.notified_at END",
     )
     .bind(account)

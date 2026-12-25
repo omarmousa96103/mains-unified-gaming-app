@@ -483,6 +483,50 @@ async fn friends_hear_when_you_come_online(db: PgPool) {
     assert_eq!(app.get(&pal, "/users/sam").await["online"], Value::Null);
 }
 
+#[sqlx::test]
+async fn roles_and_the_chat_profile(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kid, boss) = (app.player("sam").await, app.player_born("kid", "2012-01-01").await, app.admin("boss").await);
+    app.ok(&sam, "PUT", "/me/roles", json!({"roles": ["healer", "adult", "middle_east", "male"]})).await;
+    let p = app.get(&kid, "/users/sam").await;
+    let labels: Vec<&str> = p["picked_roles"].as_array().unwrap().iter().map(|r| r["label"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["Male", "18+", "Middle East", "Healer"]);
+    assert_eq!(app.no(&sam, "PUT", "/me/roles", json!({"roles": ["male", "female"]})).await, "TOO_MANY_ROLES");
+    assert_eq!(app.no(&sam, "PUT", "/me/roles", json!({"roles": ["<b>boss</b>"]})).await, "UNKNOWN_ROLE");
+    assert_eq!(app.get(&sam, "/me/roles").await["picked"].as_array().unwrap().len(), 4, "a refused change keeps the old roles");
+
+    // A minor can't claim 18+, isn't offered it, and nobody but them and the admin can tell.
+    assert_eq!(app.no(&kid, "PUT", "/me/roles", json!({"roles": ["adult"]})).await, "NOT_ADULT");
+    assert!(!app.get(&kid, "/me/roles").await.to_string().contains("18+"));
+    app.friends(&sam, &kid).await;
+    assert!(!app.get(&sam, "/users/kid").await.to_string().contains("under_18"), "not even friends");
+    assert!(!app.call(None, "GET", "/users/kid", Value::Null).await.1.to_string().contains("under_18"));
+    assert_eq!(app.get(&kid, "/users/kid").await["under_18"], true);
+    assert_eq!(app.get(&boss, "/users/kid").await["under_18"], true);
+
+    app.join(&sam).await;
+    app.join(&kid).await;
+    let p = app.get(&kid, "/users/sam?community=elden-ring").await;
+    assert_eq!(p["mutual"][0]["slug"], "elden-ring");
+    assert_eq!(p["community"]["title"], "Elden Ring");
+    assert_eq!(p["mutual"][0]["moderator"], false);
+    app.sql("UPDATE community_members SET role = 'moderator' WHERE user_id = (SELECT id FROM users WHERE username = 'sam')").await;
+    assert_eq!(app.get(&kid, "/users/sam").await["mutual"][0]["moderator"], true);
+
+    // Play time is shown only when we saw the game start.
+    let (acc, _) = link(&app, &sam, "1").await;
+    let on = presence::Status { online: true, game: Some("Elden Ring".into()) };
+    let off = presence::Status { online: false, game: None };
+    presence::record(&app.db, acc, &on).await.unwrap();
+    assert_eq!(app.get(&kid, "/users/sam").await["online"]["since"], Value::Null);
+    presence::record(&app.db, acc, &off).await.unwrap();
+    presence::record(&app.db, acc, &on).await.unwrap();
+    let first = app.get(&kid, "/users/sam").await["online"].clone();
+    assert!(first["since"].is_string() && first["slug"] == "elden-ring");
+    presence::record(&app.db, acc, &on).await.unwrap();
+    assert_eq!(app.get(&kid, "/users/sam").await["online"]["since"], first["since"]);
+}
+
 // ---------- Uploads ----------
 
 #[sqlx::test]

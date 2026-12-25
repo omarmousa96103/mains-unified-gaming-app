@@ -30,6 +30,7 @@ import Dialog from "@/components/Dialog";
 import LogDialog from "@/components/LogDialog";
 import LogCard from "@/components/LogCard";
 import ReportButton from "@/components/ReportButton";
+import ProfileSheet from "@/components/ProfileSheet";
 import MoreMenu from "@/components/MoreMenu";
 import LadderList from "@/components/LadderList";
 
@@ -382,13 +383,15 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
   const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
   const [error, setError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const blockedNow = useRef(new Set<string>());
 
   useEffect(() => {
     let socket: WebSocket | null = null;
     let closed = false;
     let retry: ReturnType<typeof setTimeout>;
     // Live messages go to everyone at once, so people you blocked are filtered out here.
-    const blocked = new Set<string>();
+    const blocked = blockedNow.current;
     api<Author[]>("/me/blocks").then((l) => l.forEach((p) => blocked.add(p.username))).catch(() => {});
 
     api<ChatMessage[]>(`/communities/${slug}/chat`).then(setMessages);
@@ -447,15 +450,26 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
 
   return (
     <div>
+      <ProfileSheet
+        username={viewing}
+        community={slug}
+        onClose={() => setViewing(null)}
+        onBlocked={(u) => {
+          blockedNow.current.add(u);
+          setMessages((m) => m.filter((x) => x.sender.username !== u));
+        }}
+      />
       <div className="chat-log">
         {messages.length === 0 && <p className="muted">No messages yet. Say hi.</p>}
         {messages.map((m) => (
           <div key={m.id} className="chat-line">
-            <Avatar name={m.sender.display_name} url={m.sender.avatar_url} size={28} />
+            <button type="button" className="plain" onClick={() => setViewing(m.sender.username)} aria-label={`${m.sender.display_name}'s profile`}>
+              <Avatar name={m.sender.display_name} url={m.sender.avatar_url} size={28} />
+            </button>
             <div style={{ minWidth: 0, flex: 1, lineHeight: 1.3 }}>
-              <Link href={`/u/${m.sender.username}`}>
+              <button type="button" className="plain" onClick={() => setViewing(m.sender.username)}>
                 <strong>{m.sender.display_name}</strong>
-              </Link>{" "}
+              </button>{" "}
               <span className="muted small">{timeAgo(m.created_at)}</span>
               <div className="text">{m.body}</div>
             </div>

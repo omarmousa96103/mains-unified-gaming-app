@@ -26,7 +26,7 @@ export default function Privacy() {
         </thead>
         <tbody>
           <tr><td>Email, username, display name, password (stored only as a secure hash)</td><td>To create and secure your account, and to send account emails (confirm email, reset password).</td></tr>
-          <tr><td>Date of birth</td><td>To check you&apos;re at least 13 and to turn on extra protections for players under 18. Never shown to anyone.</td></tr>
+          <tr><td>Date of birth</td><td>To check you&apos;re at least 13 and to turn on extra protections for players under 18. Never shown to other players. If you choose the 18+ role, we check it against this date.</td></tr>
           <tr><td>Profile: bio, pronouns, gender (optional), pictures, Top 4, badges</td><td>To show your profile. You choose what to fill in.</td></tr>
           <tr><td>Posts, comments, community chat messages, game logs and reviews, likes, follows</td><td>That&apos;s the service: sharing with other players.</td></tr>
           <tr><td>Direct messages</td><td>So you and the other person can read them. We don&apos;t read them; see &quot;Direct messages&quot; below.</td></tr>
@@ -44,7 +44,7 @@ export default function Privacy() {
 
       <h2>Who can see what</h2>
       <ul>
-        <li><strong>Everyone:</strong> your username, display name, profile picture and banner, bio, Top 4, badges, joined date, public posts, reviews and diary.</li>
+        <li><strong>Everyone:</strong> your username, display name, profile picture and banner, bio, the roles you pick, Top 4, badges, joined date, public posts, reviews and diary.</li>
         <li><strong>Only if you choose:</strong> your gamertags (off by default), gender, and your gaming activity, including whether you&apos;re online on a linked platform and what you&apos;re playing (everyone, followers, friends or nobody).</li>
         <li><strong>Never:</strong> your email, date of birth, password, or platform tokens.</li>
         <li><strong>Moderators</strong> see reports about their community and the reported content. When someone applies to moderate, the admin reviews their public posts and chat only.</li>
@@ -58,7 +58,8 @@ export default function Privacy() {
 
       <h2>Players under 18</h2>
       <p>
-        You must be at least 13 to use Mains [check: 16 in some EU countries without parental consent]. For players under 18,
+        You must be at least 13 to use Mains [check: 16 in some EU countries without parental consent]. Other players are never told that
+        someone is under 18; only the player and the admin can see it. For players under 18,
         direct messages and gaming activity are limited to friends (people who follow each other) and can&apos;t be opened up,
         and they can&apos;t become moderators.
       </p>

@@ -3,6 +3,7 @@
 mod accounts;
 mod activity;
 mod blocks;
+pub mod roles;
 mod communities;
 mod email_auth;
 pub use email_auth::send_verification;
@@ -72,6 +73,7 @@ pub fn router(state: AppState) -> Router {
         .route("/users/{username}/follow", post(profiles::follow).delete(profiles::unfollow))
         .route("/users/{username}/block", post(blocks::block).delete(blocks::unblock))
         .route("/me/blocks", get(blocks::mine))
+        .route("/me/roles", get(roles::mine).put(roles::set))
         .route("/users/{username}/followers", get(profiles::followers))
         .route("/users/{username}/following", get(profiles::following))
         // Communities

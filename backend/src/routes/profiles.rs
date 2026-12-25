@@ -48,6 +48,15 @@ pub struct Profile {
     pub is_following: bool,
     pub follows_you: bool,
     pub blocked_by_me: bool,
+    /// Roles the player picked (see roles.rs).
+    pub picked_roles: Vec<super::roles::Role>,
+    /// Only sent to the player and the admin: other players must never learn who is a minor.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub under_18: bool,
+    /// Communities you are both in.
+    pub mutual: Vec<SharedCommunity>,
+    /// When they joined the community you're looking from (`?community=slug`).
+    pub community: Option<Joined>,
     /// Online right now, if the viewer may see this player's activity.
     pub online: Option<Online>,
 }
@@ -56,6 +65,33 @@ pub struct Profile {
 pub struct Online {
     pub platform: String,
     pub game_name: Option<String>,
+    /// When the game started, if we saw it start.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub since: Option<OffsetDateTime>,
+    /// The game's page here, if we know the game.
+    pub slug: Option<String>,
+    pub cover_url: Option<String>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct SharedCommunity {
+    pub title: String,
+    pub slug: String,
+    pub cover_url: Option<String>,
+    /// The profile's owner moderates it.
+    pub moderator: bool,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Joined {
+    pub title: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub joined_at: OffsetDateTime,
+}
+
+#[derive(Deserialize)]
+pub struct ProfileParams {
+    pub community: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -95,6 +131,7 @@ struct ProfileRow {
     gender: Option<String>,
     show_gender: bool,
     is_admin: bool,
+    is_minor: bool,
     is_premium: bool,
     skin: String,
     banner_url: Option<String>,
@@ -106,6 +143,7 @@ pub async fn get_profile(
     State(state): State<AppState>,
     MaybeUser(viewer): MaybeUser,
     Path(username): Path<String>,
+    Query(params): Query<ProfileParams>,
 ) -> AppResult<Json<Profile>> {
     let row = find_user(&state, &username).await?;
     let viewer_id = viewer.map(|v| v.id);
@@ -166,7 +204,9 @@ pub async fn get_profile(
     let viewer_or_nil = viewer_id.unwrap_or(Uuid::nil());
     let blocked_by_me = is_blocked_by(&state, viewer_or_nil, row.id).await?;
     let online = sqlx::query_as::<_, Online>(
-        "SELECT a.platform, p.game_name FROM presence p JOIN platform_accounts a ON a.id = p.platform_account_id
+        "SELECT a.platform, p.game_name, p.game_since AS since, g.slug, g.cover_url
+         FROM presence p JOIN platform_accounts a ON a.id = p.platform_account_id
+         LEFT JOIN LATERAL (SELECT slug, cover_url FROM games WHERE lower(title) = lower(p.game_name) LIMIT 1) g ON true
          WHERE a.user_id = $1 AND p.online AND p.checked_at > now() - interval '30 minutes' AND can_see_activity($2, $1)
          ORDER BY (p.game_name IS NOT NULL) DESC LIMIT 1",
     )
@@ -174,6 +214,36 @@ pub async fn get_profile(
     .bind(viewer_or_nil)
     .fetch_optional(&state.db)
     .await?;
+
+    let mutual = match viewer_id {
+        Some(v) if v != row.id => sqlx::query_as::<_, SharedCommunity>(
+            "SELECT g.title, g.slug, g.cover_url, a.role IN ('moderator', 'admin') AS moderator FROM community_members a JOIN community_members b USING (community_id)
+             JOIN communities c ON c.id = a.community_id JOIN games g ON g.id = c.game_id
+             WHERE a.user_id = $1 AND b.user_id = $2 ORDER BY moderator DESC, g.title LIMIT 50",
+        )
+        .bind(row.id)
+        .bind(v)
+        .fetch_all(&state.db)
+        .await?,
+        _ => vec![],
+    };
+    let community = match (&params.community, viewer_id) {
+        (Some(slug), Some(_)) => sqlx::query_as::<_, Joined>(
+            "SELECT g.title, m.joined_at FROM community_members m
+             JOIN communities c ON c.id = m.community_id JOIN games g ON g.id = c.game_id
+             WHERE m.user_id = $1 AND g.slug = $2",
+        )
+        .bind(row.id)
+        .bind(slug)
+        .fetch_optional(&state.db)
+        .await?,
+        _ => None,
+    };
+    let viewer_is_admin = match viewer_id {
+        Some(v) => sqlx::query_scalar::<_, bool>("SELECT is_admin FROM users WHERE id = $1").bind(v).fetch_one(&state.db).await?,
+        None => false,
+    };
+    let picked_roles = super::roles::picked(&state.db, row.id).await?;
 
     let badges = sqlx::query_as::<_, Badge>(
         "SELECT g.slug AS game_slug, g.title AS game_title, b.platform, b.place, to_char(b.season, 'YYYY-MM') AS season, b.minutes
@@ -210,6 +280,10 @@ pub async fn get_profile(
         is_following,
         follows_you,
         blocked_by_me,
+        picked_roles,
+        under_18: row.is_minor && (viewer_is_admin || viewer_id == Some(row.id)),
+        mutual,
+        community,
         online,
     }))
 }
@@ -484,6 +558,7 @@ async fn follow_list(
 async fn find_user(state: &AppState, username: &str) -> AppResult<ProfileRow> {
     sqlx::query_as::<_, ProfileRow>(
         "SELECT id, username, display_name, avatar_url, bio, pronouns, gender, show_gender, is_admin,
+                birth_date > (current_date - interval '18 years') AS is_minor,
                 is_premium(id) AS is_premium,
                 CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin,
                 -- Animated GIF banners are Premium; a lapsed account keeps static ones only.

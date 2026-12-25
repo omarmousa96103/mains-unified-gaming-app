@@ -217,8 +217,22 @@ export type Profile = {
   is_following: boolean;
   follows_you: boolean;
   blocked_by_me: boolean;
-  online: { platform: string; game_name: string | null } | null;
+  online: { platform: string; game_name: string | null; since: string | null; slug: string | null; cover_url: string | null } | null;
+  picked_roles: Role[];
+  /** Only present for the player themself and the admin. */
+  under_18?: boolean;
+  mutual: { title: string; slug: string; cover_url: string | null; moderator: boolean }[];
+  community: { title: string; joined_at: string } | null;
 };
+
+export type Role = { id: string; label: string };
+export type MyRoles = { groups: { id: string; title: string; max: number; options: Role[] }[]; picked: Role[] };
+
+/** "35 min", "2 h 5 min" */
+export function playedFor(since: string) {
+  const m = Math.max(1, Math.floor((Date.now() - new Date(since).getTime()) / 60000));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
 
 export type Notification = {
   id: string;

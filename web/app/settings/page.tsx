@@ -13,6 +13,7 @@ import PictureSettings from "@/components/PictureSettings";
 import CompetitiveSettings from "@/components/CompetitiveSettings";
 import BlockedPlayers from "@/components/BlockedPlayers";
 import Fold from "@/components/Fold";
+import RolePicker from "@/components/RolePicker";
 import SkinPicker from "@/components/SkinPicker";
 
 export default function SettingsPage() {
@@ -121,6 +122,10 @@ function Settings() {
               )}
             </div>
         </form>
+      </Fold>
+
+      <Fold title="Roles">
+        <RolePicker />
       </Fold>
 
       <Fold title="Appearance" id="appearance">

@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import FollowDialog from "@/components/FollowDialog";
+import { Roles } from "@/components/ProfileSheet";
 import MoreMenu from "@/components/MoreMenu";
 import PostCard, { Avatar } from "@/components/PostCard";
 import { ReplayIcon, ReviewIcon } from "@/components/Icons";
@@ -118,6 +119,7 @@ function ProfileView() {
               ))}
             </div>
           )}
+          <Roles p={profile} center />
           <div className="counts small">
             <button onClick={() => setList("followers")}>
               <strong>{profile.followers_count}</strong> <span className="muted">{profile.followers_count === 1 ? "follower" : "followers"}</span>
