@@ -82,6 +82,9 @@ export default function SignUp() {
           {busy ? "Creating…" : "Create account"}
         </button>
         <p className="muted small" style={{ margin: 0 }}>
+          By creating an account you agree to the <Link href="/terms">terms</Link> and <Link href="/privacy">privacy policy</Link>.
+        </p>
+        <p className="muted small" style={{ margin: 0 }}>
           Already have an account? <Link href="/login">Log in</Link>
         </p>
       </form>

@@ -33,6 +33,9 @@ export default function Landing() {
             Log in
           </Link>
         </div>
+        <p className="muted small">
+          <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
+        </p>
       </div>
     </div>
   );

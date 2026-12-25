@@ -108,6 +108,10 @@ Add these to `backend/.env` to switch features on (see the Notion to-do list for
 | `OPENXBL_API_KEY` | Xbox linking (code in the Xbox bio) and achievements/playtime sync. |
 | `FACEIT_API_KEY`, `FORTNITE_API_KEY`, `APEX_API_KEY` | Competitive stats on profiles. |
 
+## Put it online
+
+See [deploy/DEPLOY.md](deploy/DEPLOY.md) for the free beta setup (Oracle Cloud, Neon, Vercel, Cloudflare R2, Resend).
+
 ## Make yourself the admin
 
 After signing up on the site, run once:

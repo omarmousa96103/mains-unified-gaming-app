@@ -75,11 +75,13 @@ pub async fn delete_session(state: &AppState, token: &str) -> Result<(), AppErro
 }
 
 pub fn session_cookie(value: String, secure: bool, max_age: Duration) -> Cookie<'static> {
+    // SameSite=None only when the site and API are on different domains (and then it must be Secure).
+    let cross_site = secure && std::env::var("COOKIE_SAME_SITE").is_ok_and(|v| v.eq_ignore_ascii_case("none"));
     Cookie::build((SESSION_COOKIE, value))
         .path("/")
         .http_only(true)
         .secure(secure)
-        .same_site(SameSite::Lax)
+        .same_site(if cross_site { SameSite::None } else { SameSite::Lax })
         .max_age(max_age)
         .build()
 }

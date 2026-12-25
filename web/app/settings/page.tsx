@@ -354,6 +354,9 @@ function AccountLinks() {
           Log out
         </button>
       </div>
+      <span className="small muted">
+        <Link href="/privacy">Privacy policy</Link> · <Link href="/terms">Terms of service</Link>
+      </span>
     </div>
   );
 }

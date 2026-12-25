@@ -1,0 +1,24 @@
+# systemd service for the Mains API on the Oracle Cloud VM.
+# Copy to /etc/systemd/system/mains-api.service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mains-api
+[Unit]
+Description=Mains API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mains
+WorkingDirectory=/opt/mains
+EnvironmentFile=/opt/mains/.env
+ExecStart=/opt/mains/mains-api
+Restart=always
+RestartSec=3
+# Hardening: the API only needs its own folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/mains/uploads
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

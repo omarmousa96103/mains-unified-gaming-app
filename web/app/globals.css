@@ -349,3 +349,10 @@ html[data-font="xlarge"] body { zoom: 1.25; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choice button { padding: 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
 .choice button[aria-checked="true"] { border-color: var(--accent); }
+
+/* Privacy policy and terms */
+.legal h2 { font-size: 20px; margin: 28px 0 8px; font-family: "Space Grotesk", Inter, sans-serif; }
+.legal p, .legal li { line-height: 1.65; color: var(--text-2); }
+.legal ul { padding-left: 20px; }
+.legal table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.legal td, .legal th { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }

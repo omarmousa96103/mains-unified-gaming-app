@@ -10,6 +10,9 @@ pub struct Config {
     pub web_origin: String,
     /// `true` in production so the session cookie is only sent over HTTPS.
     pub cookie_secure: bool,
+    /// `lax` (default) when the website and API share a domain (mains.gg + api.mains.gg).
+    /// `none` only if they're on different domains (e.g. a free vercel.app address); needs HTTPS.
+    pub cookie_same_site_none: bool,
     /// The API's own public address, e.g. `http://localhost:8080` (Steam sends players back here).
     pub public_api_url: String,
     /// Optional keys. Features that need a missing key are switched off, not broken.
@@ -53,6 +56,7 @@ impl Config {
             bind_addr: std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into()),
             web_origin: std::env::var("WEB_ORIGIN").unwrap_or_else(|_| "http://localhost:3000".into()),
             cookie_secure: std::env::var("COOKIE_SECURE").map(|v| v == "true").unwrap_or(false),
+            cookie_same_site_none: std::env::var("COOKIE_SAME_SITE").map(|v| v.eq_ignore_ascii_case("none")).unwrap_or(false),
             public_api_url: std::env::var("PUBLIC_API_URL").unwrap_or_else(|_| "http://localhost:8080".into()),
             igdb_client_id: optional("IGDB_CLIENT_ID"),
             igdb_client_secret: optional("IGDB_CLIENT_SECRET"),
