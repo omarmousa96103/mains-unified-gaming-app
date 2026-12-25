@@ -133,7 +133,7 @@ pub async fn register(
         Err(e) => return Err(e.into()),
     };
 
-    // TODO: send the verification email (needs an email provider; free tier for the beta).
+    crate::routes::send_verification(&state, user_id).await?;
 
     let cookie = auth::create_session(&state, user_id, user_agent(&headers)).await?;
     let me = load_me(&state, user_id).await?;

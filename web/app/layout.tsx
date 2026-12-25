@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 // Runs before the page paints, so there's no flash of the wrong theme.
-const themeScript = `try{var t=localStorage.getItem("mains-theme")||"system";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.skin=localStorage.getItem("mains-skin")||"default"}catch(e){}`;
+const themeScript = `try{var t=localStorage.getItem("mains-theme")||"system";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.skin=localStorage.getItem("mains-skin")||"default";document.documentElement.dataset.font=localStorage.getItem("mains-font")||"normal"}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

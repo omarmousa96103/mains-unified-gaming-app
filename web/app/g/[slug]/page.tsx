@@ -10,6 +10,7 @@ import { Cover } from "@/components/GameTile";
 import PostCard, { Avatar } from "@/components/PostCard";
 import {
   api, ApiError, platformName, timeAgo, wsUrl,
+  uploadPicture, type Uploaded,
   type ChatMessage, type CommunityPage, type GamePage, type Ladder, type Page, type Post,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -181,6 +182,24 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
   const [cursor, setCursor] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pics, setPics] = useState<Uploaded[]>([]);
+  const [uploading, setUploading] = useState(false);
+
+  async function addPictures(files: FileList | null) {
+    if (!files) return;
+    setError(null);
+    setUploading(true);
+    try {
+      for (const f of Array.from(files).slice(0, 4 - pics.length)) {
+        const up = await uploadPicture(f, "post");
+        setPics((p) => [...p, up]);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't upload");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   useEffect(() => {
     api<Page<Post>>(`/communities/${slug}/posts`).then((p) => {
@@ -198,12 +217,16 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim()) return;
+    if (!draft.trim() && pics.length === 0) return;
     setError(null);
     try {
-      const post = await api<Post>("/posts", { method: "POST", body: { body: draft, community_slug: slug } });
+      const post = await api<Post>("/posts", {
+        method: "POST",
+        body: { body: draft, community_slug: slug, media_ids: pics.map((p) => p.id) },
+      });
       setPosts([post, ...(posts ?? [])]);
       setDraft("");
+      setPics([]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't post");
     }
@@ -224,9 +247,35 @@ function Posts({ slug, isMember, onJoin }: { slug: string; isMember: boolean; on
               style={{ minHeight: 80 }}
             />
           </label>
+          {pics.length > 0 && (
+            <div className="thumbs">
+              {pics.map((p) => (
+                <div key={p.id} className="thumb">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt="" />
+                  <button type="button" aria-label="Remove picture" onClick={() => setPics(pics.filter((x) => x.id !== p.id))}>
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="muted small">Pictures and clips are coming with uploads.</span>
-            <button className="btn btn-primary" disabled={!draft.trim()}>
+            <label className="btn" style={{ cursor: pics.length >= 4 ? "not-allowed" : "pointer", opacity: pics.length >= 4 ? 0.5 : 1 }}>
+              {uploading ? "Uploading…" : "Add pictures"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                hidden
+                disabled={pics.length >= 4 || uploading}
+                onChange={(e) => {
+                  addPictures(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            <button className="btn btn-primary" disabled={(!draft.trim() && pics.length === 0) || uploading}>
               Post
             </button>
           </div>
@@ -332,7 +381,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
         {messages.length === 0 && <span className="muted small">No messages yet. Say hi!</span>}
         {messages.map((m) => (
           <div key={m.id} className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
-            <Avatar name={m.sender.display_name} size={32} />
+            <Avatar name={m.sender.display_name} url={m.sender.avatar_url} size={32} />
             <div className="small" style={{ minWidth: 0 }}>
               <Link href={`/u/${m.sender.username}`} style={{ color: "var(--text)", fontWeight: 700 }}>
                 {m.sender.display_name}
@@ -418,7 +467,7 @@ function TopPlayers({ slug, platforms }: { slug: string; platforms: string[] }) 
       {ladder?.entries.slice(0, 10).map((e) => (
         <Link key={e.username} href={`/u/${e.username}`} className="row" style={{ color: "var(--text)", flexWrap: "nowrap" }}>
           <strong style={{ width: 36, fontFamily: "Space Grotesk" }}>#{e.rank}</strong>
-          <Avatar name={e.display_name} size={30} />
+          <Avatar name={e.display_name} url={e.avatar_url} size={30} />
           <span style={{ flex: 1, fontWeight: 600 }}>{e.display_name}</span>
           <span className="muted">{(e.value / 60).toFixed(1)} h</span>
         </Link>

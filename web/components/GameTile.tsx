@@ -38,8 +38,16 @@ export function Cover({ title, slug, url, size = 48 }: { title: string; slug: st
 }
 
 export default function GameTile({
-  title, slug, label, coverUrl, href,
-}: { title: string; slug: string; label?: string; coverUrl?: string | null; href?: string }) {
+  title, slug, label, coverUrl, href, poster,
+}: { title: string; slug: string; label?: string; coverUrl?: string | null; href?: string; poster?: boolean }) {
+  // A Premium custom poster is the player's own artwork: show it without the title overlay.
+  if (poster && coverUrl) {
+    const img = (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className="tile" src={coverUrl} alt={`${title} (custom poster)`} style={{ objectFit: "cover", padding: 0, width: "100%" }} />
+    );
+    return href ? <Link href={href} aria-label={title}>{img}</Link> : img;
+  }
   const tile = (
     <div
       className="tile"

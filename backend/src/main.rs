@@ -9,8 +9,10 @@ mod chat;
 mod config;
 mod error;
 mod igdb;
+mod mailer;
 mod routes;
 mod steam;
+mod storage;
 
 use std::net::SocketAddr;
 
@@ -28,6 +30,9 @@ pub struct AppState {
     pub config: std::sync::Arc<Config>,
     /// Live chat channels, one per community (see chat.rs).
     pub chat: std::sync::Arc<chat::ChatHub>,
+    /// Where uploaded pictures are saved (R2 or a local folder).
+    pub storage: std::sync::Arc<storage::Storage>,
+    pub mailer: std::sync::Arc<mailer::Mailer>,
 }
 
 #[tokio::main]
@@ -137,7 +142,10 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(badges::run(db.clone()));
 
     let addr: SocketAddr = config.bind_addr.parse()?;
-    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default() };
+    let storage = std::sync::Arc::new(storage::Storage::from_config(&config));
+    let mailer = std::sync::Arc::new(mailer::Mailer::new(config.resend_api_key.clone(), config.email_from.clone()));
+    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default(), storage, mailer };
+    tokio::spawn(routes::uploads_cleanup(state.clone()));
 
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

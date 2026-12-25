@@ -2,12 +2,14 @@
 
 // Edit profile, privacy and theme. Saves with PATCH /me.
 
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import LinkedAccounts from "@/components/LinkedAccounts";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { useTheme, type FontSize, type ThemeChoice } from "@/lib/theme";
+import PictureSettings from "@/components/PictureSettings";
 import SkinPicker from "@/components/SkinPicker";
 
 export default function SettingsPage() {
@@ -20,7 +22,7 @@ export default function SettingsPage() {
 
 function Settings() {
   const { me, refresh } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, fontSize, setFontSize } = useTheme();
   const [form, setForm] = useState({
     display_name: "",
     bio: "",
@@ -79,6 +81,7 @@ function Settings() {
 
         <div className="card stack">
           <h2>Profile</h2>
+          <PictureSettings />
           <label className="field">
             Display name
             <input
@@ -157,8 +160,9 @@ function Settings() {
 
         <DailyRankToggle />
 
-        <div className="card stack">
-          <h2>Theme</h2>
+        <div className="card stack" id="appearance">
+          <h2>Appearance</h2>
+          <strong className="small">Theme</strong>
           <div className="row" role="radiogroup" aria-label="Theme">
             {(["system", "dark", "light"] as ThemeChoice[]).map((t) => (
               <button
@@ -174,6 +178,30 @@ function Settings() {
             ))}
           </div>
           <SkinPicker />
+          <strong className="small">Text size</strong>
+          <div className="row" role="radiogroup" aria-label="Text size">
+            {(
+              [
+                ["small", "Small", 13],
+                ["normal", "Normal", 15],
+                ["large", "Large", 17],
+                ["xlarge", "Extra large", 19],
+              ] as [FontSize, string, number][]
+            ).map(([f, label, px]) => (
+              <button
+                key={f}
+                type="button"
+                role="radio"
+                aria-checked={fontSize === f}
+                className={fontSize === f ? "btn btn-primary" : "btn"}
+                style={{ fontSize: px }}
+                onClick={() => setFontSize(f)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="muted small">Theme and text size are saved on this device.</span>
         </div>
 
         <div className="row">
@@ -185,6 +213,7 @@ function Settings() {
           )}
         </div>
       </form>
+      <AccountLinks />
       <DeleteAccount />
     </>
   );
@@ -292,6 +321,36 @@ function DailyRankToggle() {
         />
         Daily ladder update (&quot;you moved up 3 places on Elden Ring&quot;) for your Top 4 games
       </label>
+    </div>
+  );
+}
+
+// On phones there's no side menu, so moderation and log out live here too.
+function AccountLinks() {
+  const { me, logout } = useAuth();
+  const { setSkin } = useTheme();
+  if (!me) return null;
+  return (
+    <div className="card stack" style={{ marginTop: 24, maxWidth: 560 }}>
+      <h2>Account</h2>
+      <div className="row">
+        {(me.moderates || me.is_admin) && (
+          <Link className="btn" href="/moderation">
+            Moderation
+          </Link>
+        )}
+        <button
+          type="button"
+          className="btn"
+          onClick={async () => {
+            await logout();
+            setSkin("default");
+            window.location.href = "/login";
+          }}
+        >
+          Log out
+        </button>
+      </div>
     </div>
   );
 }

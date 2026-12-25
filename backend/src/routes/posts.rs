@@ -47,6 +47,8 @@ pub struct PostView {
     pub comment_count: i32,
     pub liked_by_me: bool,
     pub can_delete: bool,
+    /// Picture addresses, in order (up to 4).
+    pub media: Vec<String>,
     pub created_at: String,
 }
 
@@ -69,6 +71,7 @@ struct PostRow {
     comment_count: i32,
     liked_by_me: bool,
     can_delete: bool,
+    media: Vec<String>,
     created_at: OffsetDateTime,
 }
 
@@ -86,6 +89,7 @@ impl From<PostRow> for PostView {
             comment_count: r.comment_count,
             liked_by_me: r.liked_by_me,
             can_delete: r.can_delete,
+            media: r.media,
             created_at: rfc3339(r.created_at),
         }
     }
@@ -119,6 +123,7 @@ const POST_SELECT: &str = "
     SELECT p.id, u.username, u.display_name, u.avatar_url,
            g.slug AS community_slug, g.title AS community_title,
            p.body, p.like_count, p.comment_count, p.created_at,
+           ARRAY(SELECT pm.url FROM post_media pm WHERE pm.post_id = p.id ORDER BY pm.position) AS media,
            EXISTS(SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked_by_me,
            (p.author_id = $1
              OR EXISTS(SELECT 1 FROM users a WHERE a.id = $1 AND a.is_admin)
@@ -329,6 +334,9 @@ pub struct NewPost {
     /// Post into this game's community. Leave out for a profile post.
     pub community_slug: Option<String>,
     pub visibility: Option<String>,
+    /// Pictures uploaded with purpose "post" (up to 4).
+    #[serde(default)]
+    pub media_ids: Vec<Uuid>,
 }
 
 /// POST /posts
@@ -338,8 +346,11 @@ pub async fn create_post(
     Json(body): Json<NewPost>,
 ) -> AppResult<Json<PostView>> {
     let text = body.body.trim();
-    if text.is_empty() || text.chars().count() > 5000 {
-        return Err(AppError::bad("INVALID_POST", "Posts are 1–5,000 characters"));
+    if text.chars().count() > 5000 || (text.is_empty() && body.media_ids.is_empty()) {
+        return Err(AppError::bad("INVALID_POST", "Write something or add a picture (up to 5,000 characters)"));
+    }
+    if body.media_ids.len() > 4 {
+        return Err(AppError::bad("TOO_MANY_PICTURES", "Up to 4 pictures per post"));
     }
     let visibility = body.visibility.unwrap_or_else(|| "public".into());
     if !["public", "followers"].contains(&visibility.as_str()) {
@@ -358,10 +369,19 @@ pub async fn create_post(
     )
     .bind(user.id)
     .bind(community_id)
-    .bind(text)
+    .bind(if text.is_empty() { " " } else { text })
     .bind(&visibility)
     .fetch_one(&state.db)
     .await?;
+    for (i, media) in body.media_ids.iter().enumerate() {
+        let url = crate::routes::uploads::claim(&state, user.id, *media, "post").await?;
+        sqlx::query("INSERT INTO post_media (post_id, kind, url, position) VALUES ($1, 'image', $2, $3)")
+            .bind(id)
+            .bind(url)
+            .bind(i as i16)
+            .execute(&state.db)
+            .await?;
+    }
     let sql = format!("{POST_SELECT} AND p.id = $2");
     let row = sqlx::query_as::<_, PostRow>(&sql).bind(user.id).bind(id).fetch_one(&state.db).await?;
     Ok(Json(row.into()))

@@ -16,6 +16,21 @@ pub struct Config {
     pub igdb_client_id: Option<String>,
     pub igdb_client_secret: Option<String>,
     pub steam_api_key: Option<String>,
+    /// Cloudflare R2 for pictures. Without it, uploads are saved in `upload_dir` and served by the API.
+    pub r2: Option<R2Config>,
+    pub upload_dir: String,
+    /// Resend for emails. Without it, emails are printed to the server log (fine for testing).
+    pub resend_api_key: Option<String>,
+    pub email_from: String,
+}
+
+pub struct R2Config {
+    pub account_id: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub bucket: String,
+    /// The bucket's public address, e.g. https://media.mains.gg or https://pub-xxxx.r2.dev
+    pub public_url: String,
 }
 
 fn optional(name: &str) -> Option<String> {
@@ -33,6 +48,21 @@ impl Config {
             igdb_client_id: optional("IGDB_CLIENT_ID"),
             igdb_client_secret: optional("IGDB_CLIENT_SECRET"),
             steam_api_key: optional("STEAM_API_KEY"),
+            r2: match (
+                optional("R2_ACCOUNT_ID"),
+                optional("R2_ACCESS_KEY_ID"),
+                optional("R2_SECRET_ACCESS_KEY"),
+                optional("R2_BUCKET"),
+                optional("R2_PUBLIC_URL"),
+            ) {
+                (Some(account_id), Some(access_key_id), Some(secret_access_key), Some(bucket), Some(public_url)) => {
+                    Some(R2Config { account_id, access_key_id, secret_access_key, bucket, public_url: public_url.trim_end_matches('/').into() })
+                }
+                _ => None,
+            },
+            upload_dir: std::env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".into()),
+            resend_api_key: optional("RESEND_API_KEY"),
+            email_from: std::env::var("EMAIL_FROM").unwrap_or_else(|_| "Mains <onboarding@resend.dev>".into()),
         })
     }
 }

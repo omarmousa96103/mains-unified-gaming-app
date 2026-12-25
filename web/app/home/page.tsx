@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import FriendsActivity from "@/components/FriendsActivity";
+import DmStrip from "@/components/DmStrip";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import PostCard from "@/components/PostCard";
@@ -54,7 +55,8 @@ function Home() {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 28, alignItems: "flex-start" }}>
       <section className="stack" style={{ flex: "999 1 480px", minWidth: 0 }}>
-        <h1>Home</h1>
+        <h1 className="desktop-only">Home</h1>
+        <DmStrip />
         {joined > 0 && (
           <div className="card" role="status" style={{ borderColor: "var(--accent)" }}>
             You joined {joined} {joined === 1 ? "community" : "communities"}. Welcome in, {me?.display_name}!

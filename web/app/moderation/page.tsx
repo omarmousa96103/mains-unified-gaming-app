@@ -202,7 +202,7 @@ function Applications() {
       {items.map((a) => (
         <section key={a.id} className="card stack" style={{ gap: 12 }}>
           <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
-            <Avatar name={a.applicant.display_name} size={44} />
+            <Avatar name={a.applicant.display_name} url={a.applicant.avatar_url} size={44} />
             <div className="stack" style={{ gap: 0 }}>
               <span>
                 <Link href={`/u/${a.applicant.username}`}>

@@ -62,17 +62,26 @@ pub async fn put_top4(
         return Err(AppError::bad("UNKNOWN_GAME", "One of those games doesn't exist"));
     }
 
-    sqlx::query("DELETE FROM top_games WHERE user_id = $1")
+    // Keep custom posters for games that stay in the Top 4 (even if they move position).
+    let posters: Vec<(Uuid, Option<String>)> = sqlx::query_as("DELETE FROM top_games WHERE user_id = $1 RETURNING game_id, poster_url")
         .bind(user.id)
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?;
+    let poster_for = |game: Uuid| posters.iter().find(|(g, _)| *g == game).and_then(|(_, p)| p.clone());
+    // Posters of games that left the Top 4 can be cleaned up.
+    for (game, url) in &posters {
+        if url.is_some() && !ids.contains(game) {
+            sqlx::query("UPDATE uploads SET used_at = NULL WHERE user_id = $1 AND url = $2").bind(user.id).bind(url).execute(&mut *tx).await?;
+        }
+    }
 
     let mut joined = Vec::new();
     for slot in &slots {
-        sqlx::query("INSERT INTO top_games (user_id, position, game_id) VALUES ($1, $2, $3)")
+        sqlx::query("INSERT INTO top_games (user_id, position, game_id, poster_url) VALUES ($1, $2, $3, $4)")
             .bind(user.id)
             .bind(slot.position)
             .bind(slot.game_id)
+            .bind(poster_for(slot.game_id))
             .execute(&mut *tx)
             .await?;
 

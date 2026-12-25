@@ -35,6 +35,7 @@ pub struct Profile {
     pub roles: Roles,
     /// The owner's Premium skin, shown to everyone who opens the profile.
     pub skin: String,
+    pub banner_url: Option<String>,
     /// Monthly ladder badges, newest first.
     pub badges: Vec<Badge>,
     pub top4: Vec<ProfileGame>,
@@ -70,6 +71,8 @@ pub struct ProfileGame {
     pub title: String,
     pub slug: String,
     pub cover_url: Option<String>,
+    /// Premium custom poster (shown instead of the cover while Premium lasts).
+    pub poster_url: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -85,6 +88,7 @@ struct ProfileRow {
     is_admin: bool,
     is_premium: bool,
     skin: String,
+    banner_url: Option<String>,
     created_at: OffsetDateTime,
 }
 
@@ -104,7 +108,8 @@ pub async fn get_profile(
     }
 
     let top4 = sqlx::query_as::<_, ProfileGame>(
-        "SELECT t.position, g.title, g.slug, g.cover_url
+        "SELECT t.position, g.title, g.slug, g.cover_url,
+                CASE WHEN is_premium(t.user_id) THEN t.poster_url END AS poster_url
          FROM top_games t JOIN games g ON g.id = t.game_id
          WHERE t.user_id = $1 ORDER BY t.position",
     )
@@ -168,6 +173,7 @@ pub async fn get_profile(
         gender: if row.show_gender { row.gender } else { None },
         member_since: row.created_at,
         skin: row.skin,
+        banner_url: row.banner_url,
         badges,
         roles: Roles {
             admin: row.is_admin,
@@ -444,7 +450,10 @@ async fn find_user(state: &AppState, username: &str) -> AppResult<ProfileRow> {
     sqlx::query_as::<_, ProfileRow>(
         "SELECT id, username, display_name, avatar_url, bio, pronouns, gender, show_gender, is_admin,
                 is_premium(id) AS is_premium,
-                CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin, created_at
+                CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin,
+                -- Animated GIF banners are Premium; a lapsed account keeps static ones only.
+                CASE WHEN banner_url LIKE '%.gif' AND NOT is_premium(id) THEN NULL ELSE banner_url END AS banner_url,
+                created_at
          FROM users
          WHERE username = lower($1) AND banned_at IS NULL AND deletion_requested_at IS NULL",
     )
@@ -463,4 +472,42 @@ async fn is_blocked_by(state: &AppState, blocker: Uuid, blocked: Uuid) -> AppRes
             .fetch_one(&state.db)
             .await?;
     Ok(b)
+}
+
+#[derive(Deserialize)]
+pub struct SearchParams {
+    pub q: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct PlayerResult {
+    pub username: String,
+    pub display_name: String,
+    pub avatar_url: Option<String>,
+    pub followers: i64,
+}
+
+/// GET /users/search?q=: players by username or display name (exact matches first).
+pub async fn search_users(State(state): State<AppState>, MaybeUser(viewer): MaybeUser, Query(p): Query<SearchParams>) -> AppResult<Json<Vec<PlayerResult>>> {
+    let q = p.q.trim().trim_start_matches('@').to_lowercase();
+    if q.chars().count() < 2 {
+        return Ok(Json(vec![]));
+    }
+    let like = format!("%{}%", q.replace('\\', "").replace('%', "").replace('_', "\\_"));
+    let rows = sqlx::query_as::<_, PlayerResult>(
+        "SELECT u.username, u.display_name, u.avatar_url,
+                (SELECT count(*) FROM follows f WHERE f.followee_id = u.id) AS followers
+         FROM users u
+         WHERE (u.username LIKE $1 OR lower(u.display_name) LIKE $1)
+           AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = u.id AND b.blocked_id = $3)
+         ORDER BY (u.username = $2) DESC, (u.username LIKE $2 || '%') DESC, followers DESC
+         LIMIT 20",
+    )
+    .bind(like)
+    .bind(&q)
+    .bind(viewer.map(|v| v.id).unwrap_or(Uuid::nil()))
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
 }

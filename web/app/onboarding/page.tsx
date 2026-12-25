@@ -58,8 +58,10 @@ function TopFourPicker() {
         body: picked.map((p, i) => ({ position: i + 1, game_id: p.id })),
       });
       await api("/me/onboarding/complete", { method: "POST" });
-      await refresh();
-      router.push(res.joined_communities.length ? `/home?joined=${res.joined_communities.length}` : "/home");
+      const me = await refresh();
+      // Opened from the profile's "Edit Top 4": go back there.
+      if (me && new URLSearchParams(window.location.search).get("from") === "profile") router.push(`/u/${me.username}`);
+      else router.push(res.joined_communities.length ? `/home?joined=${res.joined_communities.length}` : "/home");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
     } finally {

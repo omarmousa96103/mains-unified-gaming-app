@@ -85,6 +85,9 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Account | `DELETE /me` (needs password; 30-day grace, logging in cancels) |
 | Moderation | `POST /communities/{slug}/mod-application`, `POST /reports`, `GET /moderation/reports`, `POST /moderation/reports/{id}/resolve`, community bans, `DELETE /comments/{id}`, `DELETE /chat/{id}` |
 | Admin | `GET /admin/mod-applications`, `POST /admin/mod-applications/{id}/decide`, remove moderators, site bans |
+| Pictures | `POST /uploads` (avatar, banner, post, poster), `PUT /me/avatar`, `PUT /me/banner`, `PUT /me/top4/{position}/poster` |
+| Email | `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
+| Discover | `GET /users/search?q=`, `GET /communities/popular`, `GET /activity` |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
 Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.
@@ -119,6 +122,8 @@ cargo run -- grant-premium <username> 30   # 30 days; use 0 to take it away
 ```
 
 Moderators and admins have Premium automatically.
+
+Pictures and emails also work without keys: pictures are saved in `backend/uploads/` and emails are printed in the API's log (copy the link from there). Add the R2 and Resend keys to switch to the real services.
 
 Without keys the app still runs with the sample games from `seeds/dev_games.sql`.
 

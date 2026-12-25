@@ -120,7 +120,7 @@ function Messages() {
                 className={open?.id === c.id ? "dm-item active" : "dm-item"}
                 onClick={() => router.push(`/messages?c=${c.id}`)}
               >
-                <Avatar name={c.with.display_name} size={40} />
+                <Avatar name={c.with.display_name} url={c.with.avatar_url} size={40} />
                 <span className="stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
                   <strong>{c.with.display_name}</strong>
                   <span className="muted small preview">{c.last_message}</span>
@@ -147,7 +147,7 @@ function Messages() {
                 <Link href="/messages" className="btn" aria-label="Back to conversations">
                   ←
                 </Link>
-                <Avatar name={open.with.display_name} size={36} />
+                <Avatar name={open.with.display_name} url={open.with.avatar_url} size={36} />
                 <Link href={`/u/${open.with.username}`}>
                   <strong>{open.with.display_name}</strong> <span className="muted small">@{open.with.username}</span>
                 </Link>

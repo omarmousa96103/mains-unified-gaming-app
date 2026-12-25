@@ -119,7 +119,7 @@ function LadderView() {
                     </td>
                     <th scope="row" style={{ padding: "12px 16px", textAlign: "left", fontWeight: 600 }}>
                       <Link href={`/u/${e.username}`} className="row" style={{ color: "var(--text)", flexWrap: "nowrap" }}>
-                        <Avatar name={e.display_name} size={30} />
+                        <Avatar name={e.display_name} url={e.avatar_url} size={30} />
                         {e.display_name}
                         {mine && <span className="chip">You</span>}
                       </Link>

@@ -3,6 +3,8 @@
 mod accounts;
 mod activity;
 mod communities;
+mod email_auth;
+pub use email_auth::send_verification;
 mod games;
 pub mod ladders;
 mod links;
@@ -12,6 +14,8 @@ pub mod notifications;
 pub mod posts;
 mod profiles;
 mod top4;
+pub mod uploads;
+pub use uploads::cleanup_loop as uploads_cleanup;
 
 use axum::{
     http::{header, HeaderValue, Method},
@@ -39,9 +43,20 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/register", post(accounts::register))
         .route("/auth/login", post(accounts::login))
         .route("/auth/logout", post(accounts::logout))
+        .route("/auth/verify-email", post(email_auth::verify))
+        .route("/auth/resend-verification", post(email_auth::resend))
+        .route("/auth/forgot-password", post(email_auth::forgot))
+        .route("/auth/reset-password", post(email_auth::reset))
+        // Pictures
+        .route("/uploads", post(uploads::upload).layer(axum::extract::DefaultBodyLimit::max(11 * 1024 * 1024)))
+        .route("/me/avatar", axum::routing::put(uploads::set_avatar))
+        .route("/me/banner", axum::routing::put(uploads::set_banner))
+        .route("/me/top4/{position}/poster", axum::routing::put(uploads::set_poster))
         .route("/me", get(accounts::me).patch(profiles::update_me).delete(accounts::request_deletion))
         .route("/me/onboarding/complete", post(profiles::complete_onboarding))
         // Profiles and follows
+        .route("/users/search", get(profiles::search_users))
+        .route("/communities/popular", get(communities::popular))
         .route("/users/{username}", get(profiles::get_profile))
         .route("/users/{username}/follow", post(profiles::follow).delete(profiles::unfollow))
         .route("/users/{username}/followers", get(profiles::followers))
@@ -97,7 +112,9 @@ pub fn router(state: AppState) -> Router {
         .route("/games/{slug}", get(games::get_game))
         .route("/me/top4", get(top4::get_top4).put(top4::put_top4));
 
-    Router::new().nest("/api/v1", api).layer(cors).with_state(state)
+    // Without R2, uploaded pictures are served from the local folder at /media.
+    let media = tower_http::services::ServeDir::new(&state.config.upload_dir);
+    Router::new().nest("/api/v1", api).nest_service("/media", media).layer(cors).with_state(state)
 }
 
 async fn health() -> Json<Value> {

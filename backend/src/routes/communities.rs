@@ -124,3 +124,28 @@ pub async fn leave(
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct PopularCommunity {
+    pub game_title: String,
+    pub game_slug: String,
+    pub cover_url: Option<String>,
+    pub member_count: i32,
+    /// Posts in the last 7 days, a sign the community is active.
+    pub posts_this_week: i64,
+}
+
+/// GET /communities/popular: the biggest and most active communities, to discover new ones.
+pub async fn popular(State(state): State<AppState>) -> AppResult<Json<Vec<PopularCommunity>>> {
+    let rows = sqlx::query_as::<_, PopularCommunity>(
+        "SELECT g.title AS game_title, g.slug AS game_slug, g.cover_url, c.member_count,
+                (SELECT count(*) FROM posts p WHERE p.community_id = c.id AND p.deleted_at IS NULL
+                   AND p.created_at > now() - interval '7 days') AS posts_this_week
+         FROM communities c JOIN games g ON g.id = c.game_id
+         WHERE c.member_count > 0
+         ORDER BY c.member_count DESC, posts_this_week DESC LIMIT 24",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
+}

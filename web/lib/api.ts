@@ -118,6 +118,7 @@ export type Post = {
   comment_count: number;
   liked_by_me: boolean;
   can_delete: boolean;
+  media: string[];
   created_at: string;
 };
 
@@ -194,7 +195,8 @@ export type Profile = {
   roles: { admin: boolean; moderator_of: string[]; premium: boolean; verified: boolean };
   skin: "default" | "cobalt" | "jade";
   badges: Badge[];
-  top4: { position: number; title: string; slug: string; cover_url: string | null }[];
+  top4: { position: number; title: string; slug: string; cover_url: string | null; poster_url: string | null }[];
+  banner_url: string | null;
   linked: { platform: string; gamertag: string | null }[];
   followers_count: number;
   following_count: number;
@@ -295,4 +297,18 @@ export function duration(minutes: number) {
   const m = Math.round(minutes % 60);
   if (h === 0) return `${m} min`;
   return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export type Uploaded = { id: string; url: string; width: number; height: number };
+
+/** Uploads a picture. purpose: avatar | banner | post | poster */
+export async function uploadPicture(file: File, purpose: "avatar" | "banner" | "post" | "poster"): Promise<Uploaded> {
+  if (file.size > 10 * 1024 * 1024) throw new ApiError(400, "TOO_BIG", "Pictures can be up to 10 MB");
+  const form = new FormData();
+  form.append("purpose", purpose);
+  form.append("file", file);
+  const res = await fetch(`${API_URL}/uploads`, { method: "POST", credentials: "include", body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? "UPLOAD_FAILED", data?.error?.message ?? "Upload failed");
+  return data as Uploaded;
 }

@@ -45,7 +45,7 @@ export default function FriendsActivity() {
           )}
           {a.completions.map((c) => (
             <div key={`c-${c.player.username}-${c.game.slug}`} className="row small" style={{ gap: 10, flexWrap: "nowrap" }}>
-              <Avatar name={c.player.display_name} size={30} />
+              <Avatar name={c.player.display_name} url={c.player.avatar_url} size={30} />
               <span>
                 <Link href={`/u/${c.player.username}`}><strong>{c.player.display_name}</strong></Link> just completed{" "}
                 <Link href={`/g/${c.game.slug}`}>{c.game.title}</Link>
@@ -55,7 +55,7 @@ export default function FriendsActivity() {
           ))}
           {a.weekly_players.slice(0, 3).map((w) => (
             <div key={`w-${w.player.username}`} className="row small" style={{ gap: 10, flexWrap: "nowrap" }}>
-              <Avatar name={w.player.display_name} size={30} />
+              <Avatar name={w.player.display_name} url={w.player.avatar_url} size={30} />
               <span>
                 <Link href={`/u/${w.player.username}`}><strong>{w.player.display_name}</strong></Link> played{" "}
                 <Link href={`/g/${w.game.slug}`}>{w.game.title}</Link> the most this week
@@ -68,7 +68,7 @@ export default function FriendsActivity() {
               <span className="muted" style={{ fontSize: 12 }}>Latest sessions</span>
               {sessions.slice(0, 5).map((s) => (
                 <div key={`s-${s.player.username}-${s.game.slug}`} className="row small" style={{ gap: 10, flexWrap: "nowrap" }}>
-                  <Avatar name={s.player.display_name} size={30} />
+                  <Avatar name={s.player.display_name} url={s.player.avatar_url} size={30} />
                   <span>
                     <Link href={`/u/${s.player.username}`}><strong>{s.player.display_name}</strong></Link> played{" "}
                     <Link href={`/g/${s.game.slug}`}>{s.game.title}</Link>

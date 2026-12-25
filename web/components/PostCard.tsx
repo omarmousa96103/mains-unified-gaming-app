@@ -8,7 +8,11 @@ import { api, ApiError, timeAgo, type Comment, type Post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import ReportButton from "@/components/ReportButton";
 
-export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 44, url }: { name: string; size?: number; url?: string | null }) {
+  if (url) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="avatar" src={url} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: "cover" }} />;
+  }
   const colors = ["#F5C451", "#7FD4C1", "#FF9F6B", "#B4A9FF", "#8FB8FF", "#FF7A93"];
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -84,7 +88,7 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
   return (
     <article className="card" style={{ display: "flex", gap: 14 }}>
       <Link href={`/u/${p.author.username}`} aria-label={p.author.display_name}>
-        <Avatar name={p.author.display_name} />
+        <Avatar name={p.author.display_name} url={p.author.avatar_url} />
       </Link>
       <div className="stack" style={{ gap: 8, flex: 1, minWidth: 0 }}>
         <div className="small">
@@ -101,7 +105,17 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
           )}
           <span className="muted"> · {timeAgo(p.created_at)}</span>
         </div>
-        <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.body}</p>
+        {p.body.trim() && <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.body}</p>}
+        {p.media.length > 0 && (
+          <div className={`post-media n${p.media.length}`}>
+            {p.media.map((src) => (
+              <a key={src} href={src} target="_blank" rel="noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt="" loading="lazy" />
+              </a>
+            ))}
+          </div>
+        )}
         <div className="row" style={{ gap: 8 }}>
           <button
             className="btn"
@@ -127,7 +141,7 @@ export default function PostCard({ post, onDeleted }: { post: Post; onDeleted?: 
             {comments === null && <span className="muted small">Loading…</span>}
             {comments?.map((c) => (
               <div key={c.id} className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
-                <Avatar name={c.author.display_name} size={30} />
+                <Avatar name={c.author.display_name} url={c.author.avatar_url} size={30} />
                 <div className="small" style={{ minWidth: 0 }}>
                   <Link href={`/u/${c.author.username}`} style={{ color: "var(--text)", fontWeight: 700 }}>
                     {c.author.display_name}

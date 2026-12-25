@@ -60,6 +60,8 @@ export default function LogIn() {
           {busy ? "Logging in…" : "Log in"}
         </button>
         <p className="muted small" style={{ margin: 0 }}>
+          <Link href="/forgot">Forgot your password?</Link>
+          <br />
           New to Mains? <Link href="/signup">Create an account</Link>
         </p>
       </form>

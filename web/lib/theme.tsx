@@ -10,10 +10,20 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 
 export type ThemeChoice = "system" | "dark" | "light";
 export type Skin = "default" | "cobalt" | "jade";
+export type FontSize = "small" | "normal" | "large" | "xlarge";
 const KEY = "mains-theme";
 const SKIN_KEY = "mains-skin";
+const FONT_KEY = "mains-font";
 
-type Ctx = { theme: ThemeChoice; setTheme: (t: ThemeChoice) => void; skin: Skin; setSkin: (s: Skin) => void };
+type Ctx = {
+  theme: ThemeChoice;
+  setTheme: (t: ThemeChoice) => void;
+  skin: Skin;
+  setSkin: (s: Skin) => void;
+  /** Text size, saved on this device (phones and computers often want different sizes). */
+  fontSize: FontSize;
+  setFontSize: (f: FontSize) => void;
+};
 const ThemeContext = createContext<Ctx | null>(null);
 
 function apply(theme: ThemeChoice) {
@@ -23,6 +33,10 @@ function apply(theme: ThemeChoice) {
 
 function applySkin(skin: Skin) {
   document.documentElement.dataset.skin = skin;
+}
+
+function applyFont(f: FontSize) {
+  document.documentElement.dataset.font = f;
 }
 
 function read<T extends string>(key: string, fallback: T): T {
@@ -36,6 +50,7 @@ function read<T extends string>(key: string, fallback: T): T {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeChoice>("system");
   const [skin, setSkinState] = useState<Skin>("default");
+  const [fontSize, setFontState] = useState<FontSize>("normal");
 
   useEffect(() => {
     const saved = read<ThemeChoice>(KEY, "system");
@@ -44,6 +59,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setSkinState(savedSkin);
     apply(saved);
     applySkin(savedSkin);
+    const savedFont = read<FontSize>(FONT_KEY, "normal");
+    setFontState(savedFont);
+    applyFont(savedFont);
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => apply(read<ThemeChoice>(KEY, "system"));
     mq.addEventListener("change", onChange);
@@ -66,7 +84,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applySkin(s);
   }, []);
 
-  return <ThemeContext.Provider value={{ theme, setTheme, skin, setSkin }}>{children}</ThemeContext.Provider>;
+  const setFontSize = useCallback((f: FontSize) => {
+    setFontState(f);
+    try {
+      localStorage.setItem(FONT_KEY, f);
+    } catch {}
+    applyFont(f);
+  }, []);
+
+  return (
+    <ThemeContext.Provider value={{ theme, setTheme, skin, setSkin, fontSize, setFontSize }}>{children}</ThemeContext.Provider>
+  );
 }
 
 export function useTheme() {
