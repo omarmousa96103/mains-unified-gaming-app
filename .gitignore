@@ -1,0 +1,13 @@
+# Rust build output
+backend/target/
+# Secrets: never commit real .env files
+.env
+backend/.env
+# Node / Next.js (website, coming next)
+node_modules/
+web/.next/
+web/out/
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
