@@ -84,6 +84,8 @@ export type GamePage = Game & {
   critic_rating_count: number;
   total_rating_count: number;
   from_igdb: boolean;
+  /** Set when the info comes from RAWG. */
+  rawg_slug: string | null;
   community_id: string | null;
   member_count: number;
   is_member: boolean;

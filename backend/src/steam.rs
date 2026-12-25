@@ -102,6 +102,8 @@ struct OwnedGames {
 #[derive(Deserialize)]
 struct OwnedGame {
     appid: u64,
+    #[serde(default)]
+    name: String,
     playtime_forever: i32,
     #[serde(default)]
     playtime_2weeks: i32,
@@ -161,7 +163,7 @@ pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::R
     .await?;
 
     let url = format!(
-        "{API}/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={steam_id}&include_played_free_games=1&format=json"
+        "{API}/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={steam_id}&include_played_free_games=1&include_appinfo=1&format=json"
     );
     let owned: OwnedGamesEnvelope = get_json(&url).await?;
     if owned.response.game_count.is_none() {
@@ -173,7 +175,7 @@ pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::R
         return Ok(0);
     }
 
-    // Only games we know about (matched by Steam app id from the IGDB catalog).
+    // Only games we know about (matched by Steam app id, or by name below).
     let app_ids: Vec<String> = owned.response.games.iter().map(|g| g.appid.to_string()).collect();
     let known: Vec<(String, Uuid)> = sqlx::query_as(
         "SELECT external_game_id, game_id FROM game_platform_ids WHERE platform = 'steam' AND external_game_id = ANY($1)",
@@ -188,7 +190,17 @@ pub async fn sync_account(db: &PgPool, key: &str, account_id: Uuid) -> anyhow::R
     let mut changed = 0;
 
     for g in owned.response.games.iter().filter(|g| g.playtime_forever > 0) {
-        let Some(&game_id) = known.get(&g.appid.to_string()) else { continue };
+        let app_id = g.appid.to_string();
+        let game_id = match known.get(&app_id) {
+            Some(&id) => id,
+            // RAWG doesn't give Steam's ids, so match by exact name once and remember it.
+            None => {
+                let Some(id) = crate::platform_stats::match_game(db, "steam", None, &g.name).await? else { continue };
+                sqlx::query("INSERT INTO game_platform_ids (game_id, platform, external_game_id) VALUES ($1, 'steam', $2) ON CONFLICT DO NOTHING")
+                    .bind(id).bind(&app_id).execute(db).await?;
+                id
+            }
+        };
 
         let previous: Option<(i32,)> = sqlx::query_as(
             "SELECT minutes_played FROM platform_game_stats WHERE user_id = $1 AND game_id = $2 AND platform = 'steam'",

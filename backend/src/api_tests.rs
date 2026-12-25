@@ -27,31 +27,37 @@ struct Player {
     cookie: String,
 }
 
+fn test_config() -> Config {
+    Config {
+        database_url: String::new(),
+        bind_addr: String::new(),
+        web_origin: SITE.into(),
+        cookie_secure: false,
+        cookie_same_site_none: false,
+        public_api_url: "http://localhost:8080".into(),
+        trust_proxy: true,
+        rawg_api_key: None,
+        rawg_api_url: String::new(),
+        igdb_client_id: None,
+        igdb_client_secret: None,
+        steam_api_key: None,
+        r2: None,
+        upload_dir: String::new(),
+        resend_api_key: None,
+        email_from: "Mains <test@example.com>".into(),
+        token_encryption_key: None,
+        psn_service_npsso: None,
+        openxbl_api_key: None,
+        faceit_api_key: None,
+        fortnite_api_key: None,
+        apex_api_key: None,
+    }
+}
+
 impl App {
     async fn new(db: PgPool) -> Self {
         let dir = std::env::temp_dir().join(format!("mains-test-{}", Uuid::new_v4()));
-        let config = Config {
-            database_url: String::new(),
-            bind_addr: String::new(),
-            web_origin: SITE.into(),
-            cookie_secure: false,
-            cookie_same_site_none: false,
-            public_api_url: "http://localhost:8080".into(),
-            trust_proxy: true,
-            igdb_client_id: None,
-            igdb_client_secret: None,
-            steam_api_key: None,
-            r2: None,
-            upload_dir: dir.to_string_lossy().into(),
-            resend_api_key: None,
-            email_from: "Mains <test@example.com>".into(),
-            token_encryption_key: None,
-            psn_service_npsso: None,
-            openxbl_api_key: None,
-            faceit_api_key: None,
-            fortnite_api_key: None,
-            apex_api_key: None,
-        };
+        let config = Config { upload_dir: dir.to_string_lossy().into(), ..test_config() };
         sqlx::raw_sql(include_str!("../seeds/dev_games.sql")).execute(&db).await.expect("sample games");
         let state = AppState {
             db: db.clone(),
@@ -525,6 +531,86 @@ async fn roles_and_the_chat_profile(db: PgPool) {
     assert!(first["since"].is_string() && first["slug"] == "elden-ring");
     presence::record(&app.db, acc, &on).await.unwrap();
     assert_eq!(app.get(&kid, "/users/sam").await["online"]["since"], first["since"]);
+}
+
+/// A stand-in for RAWG, with answers shaped like theirs. Counts the description requests.
+async fn fake_rawg() -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use axum::{extract::{Path, Query}, routing::get, Json};
+    use std::{collections::HashMap, sync::{atomic::{AtomicUsize, Ordering}, Arc}};
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    let app = Router::new()
+        .route("/games", get(|Query(q): Query<HashMap<String, String>>| async move {
+            if q.get("key").map(String::as_str) != Some("test-key") {
+                return Err(StatusCode::UNAUTHORIZED);
+            }
+            let game = |id: i64, name: &str, slug: &str, extra: Value| {
+                let mut g = json!({"id": id, "name": name, "slug": slug, "released": null, "tba": false, "background_image": null, "rating": 0, "rating_top": 0,
+                    "ratings_count": 0, "added": 1, "metacritic": null, "esrb_rating": null, "tags": [], "genres": [], "platforms": null, "parent_platforms": null});
+                g.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+                g
+            };
+            let page = q.get("page").map(String::as_str).unwrap_or("1");
+            Ok(Json(match page {
+                "1" => json!({"count": 5, "next": "http://x/?page=2", "previous": null, "results": [
+                    game(326243, "Elden Ring", "elden-ring", json!({"released": "2022-02-25", "background_image": "https://media.rawg.io/media/games/b29/x.jpg",
+                        "rating": 4.4, "ratings_count": 1300, "added": 6000, "metacritic": 95, "genres": [{"id": 4, "name": "Action", "slug": "action"}],
+                        "parent_platforms": [{"platform": {"id": 1, "name": "PC", "slug": "pc"}}],
+                        "platforms": [{"platform": {"id": 187, "name": "PlayStation 5", "slug": "playstation5"}, "released_at": "2022-02-25", "requirements": null}]})),
+                    game(7, "Smut", "smut", json!({"tags": [{"id": 1, "name": "Hentai", "slug": "hentai", "language": "eng"}]})),
+                ]}),
+                "2" => json!({"count": 5, "next": null, "previous": null, "results": [
+                    game(8, "Hades", "hades", json!({"added": 5000})),
+                    game(9, "Mortal Kombat 1", "mortal-kombat-1-2", json!({"released": "2023-09-19"})),
+                    game(10, "Mortal Kombat (1992)", "mortal-kombat-1", json!({"released": "1992-08-01"})),
+                ]}),
+                _ => return Err(StatusCode::NOT_FOUND),
+            }))
+        }))
+        .route("/games/{id}", get(move |Path(id): Path<i64>| async move {
+            count.fetch_add(1, Ordering::SeqCst);
+            Json(json!({"id": id, "description": "<p>Rise</p>", "description_raw": "Rise, Tarnished.\nEspañol\nLevántate."}))
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, asked)
+}
+
+#[sqlx::test]
+async fn the_game_library_comes_from_rawg(db: PgPool) {
+    let mut app = App::new(db).await;
+    let sam = app.player("sam").await;
+    app.join(&sam).await;
+    let before = app.id("SELECT id FROM games WHERE slug = 'elden-ring'").await;
+    let games = app.count("SELECT count(*) FROM games").await;
+    let (url, asked) = fake_rawg().await;
+
+    let wrong = crate::rawg::Rawg::new(app.db.clone(), "secret-wrong-key".into(), url.clone()).sync_popular().await.unwrap_err();
+    assert!(!format!("{wrong:?}").contains("secret-wrong-key"));
+    let rawg = crate::rawg::Rawg::new(app.db.clone(), "test-key".into(), url.clone());
+    assert_eq!(rawg.sync_popular().await.unwrap(), 4);
+    assert_eq!(rawg.sync_popular().await.unwrap(), 4, "running it again changes nothing");
+    assert_eq!(app.count("SELECT count(*) FROM games").await, games + 2, "known games are linked, not doubled; porn is skipped");
+    assert_eq!(app.id("SELECT id FROM games WHERE rawg_id = 326243").await, before);
+    assert_eq!(app.id("SELECT id FROM games WHERE rawg_id = 9").await, app.id("SELECT id FROM games WHERE slug = 'mortal-kombat-1'").await, "same name and year");
+    assert_eq!(app.count("SELECT count(*) FROM games WHERE slug = 'mortal-kombat-1-10'").await, 1, "a taken address gets a number");
+
+    let mut config = crate::config::Config { rawg_api_key: Some("test-key".into()), rawg_api_url: url, ..test_config() };
+    config.upload_dir = app.state.config.upload_dir.clone();
+    app.state.config = std::sync::Arc::new(config);
+    app.router = routes::router(app.state.clone());
+    let g = app.get(&sam, "/games/elden-ring").await;
+    assert_eq!(g["summary"], "Rise, Tarnished.");
+    assert_eq!((g["critic_rating"].as_f64(), g["user_rating"].as_f64().map(f64::round)), (Some(95.0), Some(88.0)));
+    assert_eq!((g["rawg_slug"].as_str(), g["from_igdb"].as_bool(), g["is_member"].as_bool()), (Some("elden-ring"), Some(false), Some(true)));
+    assert_eq!(g["platforms"], json!(["psn", "steam", "xbox"]), "an existing ladder stays");
+    app.get(&sam, "/games/elden-ring").await;
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "a description is fetched once");
+
+    // The monthly allowance is a hard stop.
+    app.sql("UPDATE sync_state SET value = '18000' WHERE key LIKE 'rawg_requests_%'").await;
+    assert!(rawg.sync_new().await.unwrap_err().to_string().contains("used up"));
 }
 
 // ---------- Uploads ----------

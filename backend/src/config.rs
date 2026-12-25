@@ -16,6 +16,9 @@ pub struct Config {
     /// The API's own public address, e.g. `http://localhost:8080` (Steam sends players back here).
     pub public_api_url: String,
     /// Optional keys. Features that need a missing key are switched off, not broken.
+    pub rawg_api_key: Option<String>,
+    /// Only changed in tests.
+    pub rawg_api_url: String,
     pub igdb_client_id: Option<String>,
     /// `true` when the API runs behind Caddy: then the visitor's address is read from X-Forwarded-For.
     pub trust_proxy: bool,
@@ -61,6 +64,8 @@ impl Config {
             cookie_same_site_none: std::env::var("COOKIE_SAME_SITE").map(|v| v.eq_ignore_ascii_case("none")).unwrap_or(false),
             public_api_url: std::env::var("PUBLIC_API_URL").unwrap_or_else(|_| "http://localhost:8080".into()),
             trust_proxy: std::env::var("TRUST_PROXY").map(|v| v == "true").unwrap_or(false),
+            rawg_api_key: optional("RAWG_API_KEY"),
+            rawg_api_url: optional("RAWG_API_URL").unwrap_or_else(|| crate::rawg::API.into()),
             igdb_client_id: optional("IGDB_CLIENT_ID"),
             igdb_client_secret: optional("IGDB_CLIENT_SECRET"),
             steam_api_key: optional("STEAM_API_KEY"),

@@ -49,6 +49,8 @@ pub struct GameDetails {
     pub critic_rating_count: i32,
     pub total_rating_count: i32,
     pub from_igdb: bool,
+    /// Set when the info comes from RAWG: rawg.io/games/{slug}
+    pub rawg_slug: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -104,9 +106,22 @@ pub async fn get_game(
         .await?
         .ok_or(AppError::NotFound("Game not found"))?;
 
+    // The first visitor waits a moment for the description; everyone after that gets our copy.
+    if let Some(key) = &state.config.rawg_api_key {
+        let rawg = crate::rawg::Rawg::new(state.db.clone(), key.clone(), state.config.rawg_api_url.clone());
+        let id = game.id;
+        // Its own task, so it still finishes if we stop waiting.
+        let task = tokio::spawn(async move {
+            if let Err(e) = rawg.fill_details(id).await {
+                tracing::warn!("RAWG description failed: {e:#}");
+            }
+        });
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), task).await;
+    }
+
     let details = sqlx::query_as::<_, GameDetails>(
         "SELECT summary, storyline, genres, platform_names, release_date, user_rating, user_rating_count,
-                critic_rating, critic_rating_count, total_rating_count, (igdb_id IS NOT NULL) AS from_igdb
+                critic_rating, critic_rating_count, total_rating_count, (igdb_id IS NOT NULL AND rawg_id IS NULL) AS from_igdb, rawg_slug
          FROM games WHERE id = $1",
     )
     .bind(game.id)

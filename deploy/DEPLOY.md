@@ -58,7 +58,7 @@ PUBLIC_API_URL=https://api.mains.gg
 COOKIE_SECURE=true
 TRUST_PROXY=true        # the API sits behind Caddy; needed for the sign-in limits
 TOKEN_ENCRYPTION_KEY=   # openssl rand -hex 32 — back it up somewhere safe, never change it
-# plus the keys from your Notion list: IGDB, Steam, R2, Resend, OpenXBL, FACEIT, ...
+# plus the keys from your Notion list: RAWG, Steam, R2, Resend, OpenXBL, FACEIT, ...
 ```
 
 To update later: `git pull && cargo build --release && sudo cp target/release/mains-api /opt/mains/ && sudo systemctl restart mains-api`

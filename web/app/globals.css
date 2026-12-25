@@ -362,3 +362,7 @@ html[data-font="xlarge"] body { zoom: 1.25; }
 .mutual .covers { display: flex; gap: 3px; }
 .playing { display: flex; flex-direction: column; gap: 9px; padding: 12px; border-radius: 6px; background: var(--surface); }
 .sheet-activity > :first-child { border-top: 0; }
+
+.poster .t.shot { left: 0; right: 0; bottom: 0; padding: 40% 7% 7%; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.85)); }
+.credit { padding-top: 28px; text-align: center; font-size: 13px; color: var(--muted); }
+.credit a { color: inherit; text-decoration: underline; }

@@ -105,7 +105,8 @@ Add these to `backend/.env` to switch features on (see the Notion to-do list for
 
 | Key | Turns on |
 |---|---|
-| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | The full game catalog: descriptions, release dates, platforms, ratings, cover art. Imports in the background on start and daily; or run `cargo run -- sync-games` once. |
+| `RAWG_API_KEY` | The game library from [RAWG](https://rawg.io/apidocs): the 10,000 most popular games plus new and upcoming ones, with pictures, scores and descriptions. Starts by itself when the API runs, or run `cargo run -- sync-games`. Stays under the free 20,000 requests a month. Their terms need the RAWG link on our pages to stay. |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Used instead when there is no RAWG key. The full game catalog: descriptions, release dates, platforms, ratings, cover art. Imports in the background on start and daily; or run `cargo run -- sync-games` once. |
 | `STEAM_API_KEY` | Steam playtime and achievements sync (linking works without it). |
 | `TOKEN_ENCRYPTION_KEY` | "Sign in with PlayStation". Make one with `openssl rand -hex 32`; never change or share it. |
 | `PSN_SERVICE_NPSSO` | PlayStation linking with an About Me code (no sign-in), using a Mains-owned PSN account. |

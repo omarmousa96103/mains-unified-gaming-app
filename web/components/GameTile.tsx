@@ -1,7 +1,10 @@
+"use client";
+
 // Game posters. Real cover art when we have it; otherwise a simple poster drawn from the
 // game's name: flat shapes picked by its slug, with the title set large.
 
 import Link from "next/link";
+import { useState } from "react";
 
 // [background, shape, second shape, title]
 const INKS: [string, string, string, string][] = [
@@ -40,7 +43,37 @@ function Art({ slug }: { slug: string }) {
   );
 }
 
+// RAWG has wide screenshots, not box art: they're cropped to a poster and the title goes on top.
+const isScreenshot = (url: string) => url.startsWith("https://media.rawg.io/");
+// Their full pictures are huge, so ask for a small copy first.
+const small = (url: string) => url.replace(/\/media\/(games|screenshots)\//, "/media/crop/600/400/$1/");
+
+function Screenshot({ url, alt }: { url: string; alt: string }) {
+  const [full, setFull] = useState(false);
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={full ? url : small(url)} alt={alt} loading="lazy" onError={() => setFull(true)} />;
+}
+
+/** Sizes a title so its longest word always fits the poster. */
+function titleSize(title: string) {
+  const longest = Math.max(...title.split(/[\s-]+/).map((w) => w.length), 4);
+  return `${Math.min(title.length > 28 ? 17 : 23, 84 / (longest * 0.47))}cqw`;
+}
+
 export function Poster({ title, slug, url, bare }: { title: string; slug: string; url?: string | null; bare?: boolean }) {
+  if (url && isScreenshot(url)) {
+    return (
+      <span className="poster">
+        {/* The key starts over with the small copy when the game changes. */}
+        <Screenshot key={url} url={url} alt={bare ? "" : title} />
+        {!bare && (
+          <span className="t shot" aria-hidden="true" style={{ fontSize: titleSize(title) }}>
+            {title}
+          </span>
+        )}
+      </span>
+    );
+  }
   if (url) {
     return (
       <span className="poster">
@@ -49,14 +82,11 @@ export function Poster({ title, slug, url, bare }: { title: string; slug: string
       </span>
     );
   }
-  // Size the title so its longest word always fits.
-  const longest = Math.max(...title.split(/[\s-]+/).map((w) => w.length), 4);
-  const size = Math.min(23, 84 / (longest * 0.47));
   return (
     <span className="poster">
       <Art slug={slug} />
       {!bare && (
-        <span className="t" style={{ color: INKS[hash(slug) % INKS.length][3], fontSize: `${size}cqw` }}>
+        <span className="t" style={{ color: INKS[hash(slug) % INKS.length][3], fontSize: titleSize(title) }}>
           {title}
         </span>
       )}

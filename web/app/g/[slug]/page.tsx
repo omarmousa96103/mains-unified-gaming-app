@@ -174,6 +174,14 @@ function GameCommunity() {
               </span>
             )}
             {game.from_igdb && <span>Game info from IGDB.com</span>}
+            {game.rawg_slug && (
+              <span>
+                Game info and picture from{" "}
+                <a href={`https://rawg.io/games/${game.rawg_slug}`} target="_blank" rel="noreferrer">
+                  RAWG
+                </a>
+              </span>
+            )}
             <ModRow community={community} onChange={load} />
           </div>
         )}

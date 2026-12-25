@@ -36,6 +36,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+const SHOWS_GAMES = ["/home", "/search", "/games", "/communities", "/g/", "/ladders/", "/u/", "/onboarding"];
+
 function Shell({ children }: { children: React.ReactNode }) {
   const { me } = useAuth();
   const { setSkin } = useTheme();
@@ -89,6 +91,15 @@ function Shell({ children }: { children: React.ReactNode }) {
       <main className="main">
         <ConfirmEmailBanner />
         {children}
+        {/* RAWG's terms: a link on every page that shows their game info or pictures. */}
+        {SHOWS_GAMES.some((p) => pathname.startsWith(p)) && (
+          <p className="credit">
+            Game info and pictures from{" "}
+            <a href="https://rawg.io" target="_blank" rel="noreferrer">
+              RAWG
+            </a>
+          </p>
+        )}
       </main>
 
       <nav className="tabbar" aria-label="Main">

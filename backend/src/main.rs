@@ -17,6 +17,7 @@ mod mailer;
 mod platform_stats;
 mod presence;
 mod psn;
+mod rawg;
 mod routes;
 mod steam;
 mod storage;
@@ -70,8 +71,14 @@ async fn main() -> anyhow::Result<()> {
 
     // `cargo run -- sync-games` imports the game catalog once and exits.
     if std::env::args().nth(1).as_deref() == Some("sync-games") {
+        if let Some(key) = config.rawg_api_key.clone() {
+            let rawg = rawg::Rawg::new(db.clone(), key, config.rawg_api_url.clone());
+            let n = rawg.sync_popular().await? + rawg.sync_new().await?;
+            println!("Imported {n} games from RAWG");
+            return Ok(());
+        }
         let (Some(id), Some(secret)) = (config.igdb_client_id.clone(), config.igdb_client_secret.clone()) else {
-            anyhow::bail!("Set IGDB_CLIENT_ID and IGDB_CLIENT_SECRET in backend/.env first (see the Notion to-do list)");
+            anyhow::bail!("Set RAWG_API_KEY (or IGDB_CLIENT_ID and IGDB_CLIENT_SECRET) in backend/.env first");
         };
         let pages = std::env::args().nth(2).and_then(|n| n.parse().ok()).unwrap_or(2000);
         return igdb::sync(&db, id, secret, pages).await;
@@ -127,6 +134,10 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // The game library comes from one place: RAWG if its key is set, otherwise IGDB.
+    if let Some(key) = config.rawg_api_key.clone() {
+        tokio::spawn(rawg::Rawg::new(db.clone(), key, config.rawg_api_url.clone()).run());
+    } else
     // With IGDB keys set, keep the catalog fresh in the background: once at start, then daily.
     if let (Some(id), Some(secret)) = (config.igdb_client_id.clone(), config.igdb_client_secret.clone()) {
         let db = db.clone();
@@ -141,7 +152,7 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     } else {
-        tracing::info!("IGDB keys not set: game catalog sync is off (using the games already in the database)");
+        tracing::info!("RAWG_API_KEY not set: game catalog sync is off (using the games already in the database)");
     }
 
     if let Some(key) = config.steam_api_key.clone() {
