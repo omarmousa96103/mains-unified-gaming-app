@@ -9,7 +9,16 @@ Plans and decisions live in the Claude project "Mains" (app description, data mo
 
 ## Run it on your computer
 
-You need three things installed:
+**On Windows**, with the tools below installed and Docker Desktop open, two scripts do everything:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1   # once
+powershell -ExecutionPolicy Bypass -File .\start-windows.ps1   # every time
+```
+
+The steps by hand:
+
+You need these installed:
 
 1. **Rust**: https://rustup.rs (one command; gives you `cargo`)
 2. **Docker Desktop**: to run the database. Or install Postgres 16 directly.

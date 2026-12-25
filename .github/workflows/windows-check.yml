@@ -1,0 +1,50 @@
+name: Windows check
+on: push
+permissions: { contents: read }
+jobs:
+  win:
+    runs-on: windows-2025
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: installer names exist
+        shell: powershell
+        run: |
+          foreach ($id in "Git.Git","GitHub.cli","OpenJS.NodeJS.22","Rustlang.Rustup","Microsoft.VisualStudio.2022.BuildTools","Docker.DockerDesktop","Gyan.FFmpeg","Anthropic.ClaudeCode") {
+            winget show --id $id -e --source winget --accept-source-agreements --disable-interactivity | Select-Object -First 4
+            Write-Host "$id => $LASTEXITCODE"
+          }
+          exit 0
+      - name: database stand-in (this machine can't run Linux containers)
+        shell: powershell
+        run: |
+          $svc = Get-Service postgresql*; Set-Service $svc.Name -StartupType Manual; Start-Service $svc.Name
+          $env:PGPASSWORD = "root"
+          & "$env:PGBIN\psql.exe" -h localhost -U postgres -c "create role mains login createdb password 'mains'" -c "create database mains owner mains"
+          New-Item -ItemType Directory C:\fake | Out-Null
+          # answers like docker, passing database commands to the local Postgres
+          @'
+          @echo off
+          if "%1"=="info" (echo Docker stand-in & exit /b 0)
+          if "%2"=="up" exit /b 0
+          if "%2"=="cp" (copy /y backend\seeds\dev_games.sql C:\fake\seed.sql >nul & exit /b 0)
+          set PGPASSWORD=mains
+          if "%5"=="pg_isready" ("%PGBIN%\pg_isready.exe" -h localhost & exit /b)
+          "%PGBIN%\psql.exe" -v ON_ERROR_STOP=1 -q -h localhost -U mains -d mains -f C:\fake\seed.sql
+          '@ -replace '(?m)^\s+','' | Set-Content C:\fake\docker.cmd -Encoding ASCII
+          "C:\fake" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - name: setup
+        shell: powershell
+        run: |
+          (Get-Command docker).Source
+          powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Host "secret length:" ((Select-String "^TOKEN_ENCRYPTION_KEY=(.*)$" backend\.env).Matches[0].Groups[1].Value.Length)
+          git status --short
+      - name: start, sign up, search
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\start-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $r = Invoke-RestMethod "http://localhost:8080/api/v1/games/search?q=god"; $r | ConvertTo-Json -Depth 4
+          Invoke-RestMethod http://localhost:8080/api/v1/auth/register -Method Post -ContentType application/json -Headers @{Origin="http://localhost:3000"} -Body '{"email":"a@b.co","password":"supersecret","username":"wintest","birth_date":"2000-01-01"}' | ConvertTo-Json

@@ -69,6 +69,12 @@ async fn main() -> anyhow::Result<()> {
     // Apply any new files in `migrations/` to the database.
     sqlx::migrate!("./migrations").run(&db).await?;
 
+    // `cargo run -- migrate` creates or updates the database tables and exits.
+    if std::env::args().nth(1).as_deref() == Some("migrate") {
+        println!("Database is ready");
+        return Ok(());
+    }
+
     // `cargo run -- sync-games` imports the game catalog once and exits.
     if std::env::args().nth(1).as_deref() == Some("sync-games") {
         if let Some(key) = config.rawg_api_key.clone() {
