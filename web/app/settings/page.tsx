@@ -10,6 +10,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme, type FontSize, type ThemeChoice } from "@/lib/theme";
 import PictureSettings from "@/components/PictureSettings";
+import CompetitiveSettings from "@/components/CompetitiveSettings";
 import SkinPicker from "@/components/SkinPicker";
 
 export default function SettingsPage() {
@@ -157,6 +158,8 @@ function Settings() {
             </select>
           </label>
         </div>
+
+        <CompetitiveSettings />
 
         <DailyRankToggle />
 

@@ -150,6 +150,18 @@ export type Link = {
   show_publicly: boolean;
   last_sync_error: string | null;
   last_synced_at: string | null;
+  link_method: string;
+  relink_soon: boolean;
+};
+
+export type LinkOptions = { psn_signin: boolean; psn_code: boolean; xbox: boolean; cs2: boolean; fortnite: boolean; apex: boolean };
+export type Competitive = {
+  game: "fortnite" | "apex" | "cs2";
+  handle: string;
+  verified: boolean;
+  stats: Record<string, string | number | null>;
+  last_synced_at: string | null;
+  last_sync_error: string | null;
 };
 
 /** WebSocket address for live chat (same server as the API). */

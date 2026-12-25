@@ -1,11 +1,11 @@
 "use client";
 
-// Settings section: link Steam (PlayStation and Xbox next), show or hide the gamertag,
-// sync now, disconnect.
+// Settings section: link Steam, PlayStation and Xbox; show or hide the gamertag; sync now; disconnect.
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, API_URL, ApiError, platformName, timeAgo, type Link as LinkT } from "@/lib/api";
+import { api, API_URL, ApiError, platformName, timeAgo, type Link as LinkT, type LinkOptions } from "@/lib/api";
+import { PsnLink, XboxLink } from "@/components/ConsoleLink";
 
 const RESULT_TEXT: Record<string, { ok: boolean; text: string }> = {
   linked: { ok: true, text: "Steam linked. Your playtime will appear after the first sync." },
@@ -19,9 +19,11 @@ export default function LinkedAccounts() {
   const [links, setLinks] = useState<LinkT[] | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(result ? RESULT_TEXT[result] ?? null : null);
 
+  const [options, setOptions] = useState<LinkOptions | null>(null);
   const load = () => api<{ links: LinkT[] }>("/me/links").then((r) => setLinks(r.links));
   useEffect(() => {
     load();
+    api<LinkOptions>("/links/available").then(setOptions).catch(() => {});
   }, []);
 
   const steam = links?.find((l) => l.platform === "steam");
@@ -68,6 +70,11 @@ export default function LinkedAccounts() {
             <span className="muted small">{l.last_synced_at ? `Synced ${timeAgo(l.last_synced_at)}` : "Not synced yet"}</span>
           </div>
           {l.last_sync_error && <span className="error small">{l.last_sync_error}</span>}
+          {l.relink_soon && (
+            <span className="small" style={{ color: "var(--bad)" }}>
+              Your PlayStation link expires soon (Sony limits it to about 2 months). Disconnect and sign in again to keep syncing.
+            </span>
+          )}
           <label className="row small" style={{ gap: 8, fontWeight: 400, cursor: "pointer" }}>
             <input type="checkbox" checked={l.show_publicly} onChange={() => toggleShow(l)} />
             Show my {platformName(l.platform)} name on my profile
@@ -95,10 +102,8 @@ export default function LinkedAccounts() {
           </a>
         </div>
       )}
-      <div className="row muted small" style={{ justifyContent: "space-between", borderTop: "1px solid var(--border)", paddingTop: 12 }}>
-        <span>PlayStation and Xbox</span>
-        <span>Coming next</span>
-      </div>
+      {links && options && !links.some((l) => l.platform === "psn") && <PsnLink options={options} onLinked={load} />}
+      {links && options && !links.some((l) => l.platform === "xbox") && <XboxLink options={options} onLinked={load} />}
     </div>
   );
 }

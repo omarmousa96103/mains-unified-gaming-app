@@ -10,6 +10,7 @@ pub mod ladders;
 mod links;
 mod logs;
 mod messages;
+mod platforms;
 mod moderation;
 pub mod notifications;
 pub mod posts;
@@ -81,6 +82,13 @@ pub fn router(state: AppState) -> Router {
         .route("/me/links", get(links::my_links))
         .route("/me/links/{id}", axum::routing::patch(links::update_link).delete(links::delete_link))
         .route("/me/links/{id}/sync", post(links::sync_now))
+        .route("/links/available", get(platforms::available))
+        .route("/links/psn/signin", post(platforms::psn_signin))
+        .route("/links/{platform}/code", post(platforms::start_code))
+        .route("/links/{platform}/verify", post(platforms::verify_code))
+        .route("/me/competitive", post(platforms::add_competitive))
+        .route("/me/competitive/{game}", axum::routing::delete(platforms::remove_competitive))
+        .route("/users/{username}/competitive", get(platforms::user_competitive))
         .route("/links/steam/start", get(links::steam_start))
         .route("/links/steam/callback", get(links::steam_callback))
         // Notifications and direct messages

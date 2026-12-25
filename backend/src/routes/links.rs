@@ -28,6 +28,9 @@ pub struct LinkRow {
     #[serde(skip)]
     pub last_synced: Option<OffsetDateTime>,
     pub last_sync_error: Option<String>,
+    pub link_method: String,
+    /// PlayStation sign-in links expire after about 2 months: ask to link again in the last week.
+    pub relink_soon: bool,
 }
 
 #[derive(Serialize)]
@@ -47,7 +50,8 @@ pub struct LinksResponse {
 /// GET /me/links
 pub async fn my_links(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<LinksResponse>> {
     let rows = sqlx::query_as::<_, LinkRow>(
-        "SELECT id, platform, gamertag, avatar_url, show_publicly, last_synced_at AS last_synced, last_sync_error
+        "SELECT id, platform, gamertag, avatar_url, show_publicly, last_synced_at AS last_synced, last_sync_error, link_method,
+                (link_method = 'psn_signin' AND refresh_expires_at < now() + interval '7 days') AS relink_soon
          FROM platform_accounts WHERE user_id = $1 ORDER BY platform",
     )
     .bind(user.id)
@@ -206,6 +210,17 @@ pub async fn sync_now(State(state): State<AppState>, user: CurrentUser, Path(id)
             Ok(StatusCode::NO_CONTENT)
         }
         ("steam", None) => Err(AppError::bad("NOT_CONFIGURED", "Steam syncing needs STEAM_API_KEY on the server")),
+        ("psn", _) => {
+            crate::psn::sync_account(&state.db, state.config.token_encryption_key.as_ref(), state.config.psn_service_npsso.as_deref(), id)
+                .await
+                .map_err(|e| AppError::bad("SYNC_FAILED", e.to_string()))?;
+            Ok(StatusCode::NO_CONTENT)
+        }
+        ("xbox", _) => {
+            let key = state.config.openxbl_api_key.as_deref().ok_or(AppError::bad("NOT_CONFIGURED", "Xbox syncing isn't switched on yet"))?;
+            crate::xbox::sync_account(&state.db, key, id).await.map_err(|e| AppError::bad("SYNC_FAILED", e.to_string()))?;
+            Ok(StatusCode::NO_CONTENT)
+        }
         _ => Err(AppError::bad("NOT_SUPPORTED", "Syncing this platform is coming soon")),
     }
 }

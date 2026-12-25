@@ -22,6 +22,15 @@ pub struct Config {
     /// Resend for emails. Without it, emails are printed to the server log (fine for testing).
     pub resend_api_key: Option<String>,
     pub email_from: String,
+    /// 32 random bytes as 64 hex characters. Encrypts PlayStation tokens. Kept outside the database.
+    pub token_encryption_key: Option<[u8; 32]>,
+    /// Optional: a PSN sign-in token (NPSSO) of a Mains-owned PlayStation account, used only for
+    /// the "About Me code" linking (reading other players' public profiles).
+    pub psn_service_npsso: Option<String>,
+    pub openxbl_api_key: Option<String>,
+    pub faceit_api_key: Option<String>,
+    pub fortnite_api_key: Option<String>,
+    pub apex_api_key: Option<String>,
 }
 
 pub struct R2Config {
@@ -62,6 +71,18 @@ impl Config {
             },
             upload_dir: std::env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".into()),
             resend_api_key: optional("RESEND_API_KEY"),
+            token_encryption_key: match optional("TOKEN_ENCRYPTION_KEY") {
+                Some(hex_key) => {
+                    let bytes = hex::decode(&hex_key).context("TOKEN_ENCRYPTION_KEY must be 64 hex characters (openssl rand -hex 32)")?;
+                    Some(bytes.try_into().map_err(|_| anyhow::anyhow!("TOKEN_ENCRYPTION_KEY must be exactly 32 bytes (64 hex characters)"))?)
+                }
+                None => None,
+            },
+            psn_service_npsso: optional("PSN_SERVICE_NPSSO"),
+            openxbl_api_key: optional("OPENXBL_API_KEY"),
+            faceit_api_key: optional("FACEIT_API_KEY"),
+            fortnite_api_key: optional("FORTNITE_API_KEY"),
+            apex_api_key: optional("APEX_API_KEY"),
             email_from: std::env::var("EMAIL_FROM").unwrap_or_else(|_| "Mains <onboarding@resend.dev>".into()),
         })
     }

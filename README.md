@@ -89,6 +89,8 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Email | `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Discover | `GET /users/search?q=`, `GET /communities/popular`, `GET /activity` |
 | Game logs & reviews | `POST /games/{slug}/logs`, `GET /games/{slug}/reviews`, `PATCH/DELETE /logs/{id}`, `POST/DELETE /logs/{id}/like`, `GET /users/{username}/logs` |
+| PlayStation / Xbox | `GET /links/available`, `POST /links/psn/signin`, `POST /links/{psn\|xbox}/code`, `POST /links/{psn\|xbox}/verify` |
+| Competitive | `POST /me/competitive`, `DELETE /me/competitive/{game}`, `GET /users/{username}/competitive` |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 
 Website pages: landing, sign up, log in, "Who are your mains?" (Top 4 picker), home feed, games browser (`/games`), game + community page with posts, live chat and top players (`/g/{slug}`), full ladders (`/ladders/{slug}`), public profiles with posts (`/u/{username}`), messages (`/messages`), notifications (`/notifications`), settings (profile, linked accounts, privacy, theme, delete account). Dark and light mode, works on phones.
@@ -101,6 +103,10 @@ Add these to `backend/.env` to switch features on (see the Notion to-do list for
 |---|---|
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | The full game catalog: descriptions, release dates, platforms, ratings, cover art. Imports in the background on start and daily; or run `cargo run -- sync-games` once. |
 | `STEAM_API_KEY` | Steam playtime and achievements sync (linking works without it). |
+| `TOKEN_ENCRYPTION_KEY` | "Sign in with PlayStation". Make one with `openssl rand -hex 32`; never change or share it. |
+| `PSN_SERVICE_NPSSO` | PlayStation linking with an About Me code (no sign-in), using a Mains-owned PSN account. |
+| `OPENXBL_API_KEY` | Xbox linking (code in the Xbox bio) and achievements/playtime sync. |
+| `FACEIT_API_KEY`, `FORTNITE_API_KEY`, `APEX_API_KEY` | Competitive stats on profiles. |
 
 ## Make yourself the admin
 

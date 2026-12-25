@@ -6,13 +6,18 @@
 mod auth;
 mod badges;
 mod chat;
+mod competitive;
 mod config;
+mod crypto;
 mod error;
 mod igdb;
 mod mailer;
+mod platform_stats;
+mod psn;
 mod routes;
 mod steam;
 mod storage;
+mod xbox;
 
 use std::net::SocketAddr;
 
@@ -146,6 +151,16 @@ async fn main() -> anyhow::Result<()> {
     let mailer = std::sync::Arc::new(mailer::Mailer::new(config.resend_api_key.clone(), config.email_from.clone()));
     let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default(), storage, mailer };
     tokio::spawn(routes::uploads_cleanup(state.clone()));
+    // PlayStation: tokens need TOKEN_ENCRYPTION_KEY; "About Me" links need PSN_SERVICE_NPSSO.
+    if state.config.token_encryption_key.is_some() || state.config.psn_service_npsso.is_some() {
+        tokio::spawn(psn::sync_loop(state.db.clone(), state.config.token_encryption_key, state.config.psn_service_npsso.clone()));
+    } else {
+        tracing::info!("TOKEN_ENCRYPTION_KEY not set: PlayStation linking is off");
+    }
+    if let Some(key) = state.config.openxbl_api_key.clone() {
+        tokio::spawn(xbox::sync_loop(state.db.clone(), key));
+    }
+    tokio::spawn(competitive::refresh_loop(state.db.clone(), state.config.clone()));
 
     let app = routes::router(state).layer(TraceLayer::new_for_http());
 

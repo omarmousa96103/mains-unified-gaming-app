@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import ReportButton from "@/components/ReportButton";
 import Badges from "@/components/Badges";
 import DiarySection from "@/components/DiarySection";
+import CompetitiveCards from "@/components/CompetitiveCards";
 import { useAuth } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
@@ -194,6 +195,8 @@ function ProfileView() {
           </div>
         )}
       </section>
+
+      <CompetitiveCards username={profile.username} />
 
       <DiarySection username={profile.username} />
 
