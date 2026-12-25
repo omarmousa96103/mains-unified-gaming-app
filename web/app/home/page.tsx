@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import FriendsActivity from "@/components/FriendsActivity";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import PostCard from "@/components/PostCard";
@@ -100,6 +101,7 @@ function Home() {
       </section>
 
       <aside className="stack" style={{ flex: "1 1 280px", minWidth: 0 }}>
+        <FriendsActivity />
         <div className="card stack" style={{ gap: 12 }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <h2 style={{ fontSize: 15 }}>Your mains</h2>

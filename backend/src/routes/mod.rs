@@ -1,6 +1,7 @@
 //! All API routes, mounted under `/api/v1`.
 
 mod accounts;
+mod activity;
 mod communities;
 mod games;
 pub mod ladders;
@@ -54,6 +55,7 @@ pub fn router(state: AppState) -> Router {
         .route("/communities/{slug}/chat/ws", get(posts::chat_socket))
         // Posts and the feed
         .route("/feed", get(posts::feed))
+        .route("/activity", get(activity::activity))
         .route("/posts", post(posts::create_post))
         .route("/posts/{id}", axum::routing::delete(posts::delete_post))
         .route("/posts/{id}/like", post(posts::like).delete(posts::unlike))

@@ -280,3 +280,19 @@ export function seasonName(season: string) {
   const [y, m] = season.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en", { month: "short", year: "numeric", timeZone: "UTC" });
 }
+
+export type GameRef = { slug: string; title: string; cover_url: string | null };
+export type Activity = {
+  sessions: { player: Author; game: GameRef; platform: string; minutes: number; ended_at: string }[];
+  weekly_players: { player: Author; game: GameRef; minutes: number }[];
+  top_game: { game: GameRef; minutes: number; players: number } | null;
+  completions: { player: Author; game: GameRef; platform: string; trophies: number; at: string }[];
+};
+
+/** 95 -> "1 h 35 min", 40 -> "40 min" */
+export function duration(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (h === 0) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}

@@ -48,7 +48,7 @@ export default function GameTile({
       }}
     >
       <span style={{ fontSize: 13 }}>{label}</span>
-      <span style={{ fontSize: 20, lineHeight: 1.15 }}>{title}</span>
+      <span style={{ fontSize: "clamp(14px, 1.6vw, 20px)", lineHeight: 1.15, overflowWrap: "anywhere", hyphens: "auto" }}>{title}</span>
     </div>
   );
   return href ? (
