@@ -53,6 +53,7 @@ pub struct Me {
     pub is_admin: bool,
     /// Moderates at least one community (shows the Moderation page).
     pub moderates: bool,
+    pub notify_daily_rank: bool,
     pub is_minor: bool,
     pub email_verified: bool,
     pub onboarding_completed: bool,
@@ -212,7 +213,7 @@ async fn load_me(state: &AppState, user_id: Uuid) -> AppResult<Me> {
                 dm_privacy, activity_visibility, theme,
                 CASE WHEN is_premium(id) THEN skin ELSE 'default' END AS skin,
                 is_premium(id) AS is_premium, is_admin,
-                EXISTS (SELECT 1 FROM community_members m WHERE m.user_id = users.id AND m.role IN ('moderator', 'admin')) AS moderates,
+                EXISTS (SELECT 1 FROM community_members m WHERE m.user_id = users.id AND m.role IN ('moderator', 'admin')) AS moderates, notify_daily_rank,
                 (birth_date > (current_date - interval '18 years')) AS is_minor,
                 (email_verified_at IS NOT NULL) AS email_verified,
                 (onboarding_completed_at IS NOT NULL) AS onboarding_completed,

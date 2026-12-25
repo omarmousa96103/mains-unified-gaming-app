@@ -4,6 +4,7 @@
 //! and serves the JSON API under `/api/v1`.
 
 mod auth;
+mod badges;
 mod chat;
 mod config;
 mod error;
@@ -57,6 +58,24 @@ async fn main() -> anyhow::Result<()> {
         };
         let pages = std::env::args().nth(2).and_then(|n| n.parse().ok()).unwrap_or(2000);
         return igdb::sync(&db, id, secret, pages).await;
+    }
+
+    // `cargo run -- award-badges 2026-12`: hand out a month's ladder badges now (normally automatic on the 1st).
+    // `cargo run -- daily-ranks`: run the daily ladder update now.
+    match std::env::args().nth(1).as_deref() {
+        Some("award-badges") => {
+            let month = std::env::args().nth(2).ok_or_else(|| anyhow::anyhow!("Usage: award-badges YYYY-MM"))?;
+            let season = time::Date::parse(&format!("{month}-01"), time::macros::format_description!("[year]-[month]-[day]"))?;
+            let n = badges::award_season(&db, season).await?;
+            println!("{n} badges awarded for {month} (0 means that month was already awarded or had no players)");
+            return Ok(());
+        }
+        Some("daily-ranks") => {
+            let n = badges::daily_ranks(&db).await?;
+            println!("{n} rank notifications sent");
+            return Ok(());
+        }
+        _ => {}
     }
 
     // `cargo run -- make-admin <username>`: give the site owner the admin role.
@@ -115,6 +134,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     tokio::spawn(routes::cleanup_loop(db.clone()));
+    tokio::spawn(badges::run(db.clone()));
 
     let addr: SocketAddr = config.bind_addr.parse()?;
     let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default() };

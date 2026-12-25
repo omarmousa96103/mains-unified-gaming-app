@@ -19,7 +19,10 @@ export default function LadderPage() {
 
 function LadderView() {
   const { slug } = useParams<{ slug: string }>();
-  const [platform, setPlatform] = useState<string | null>(null);
+  // ?platform=steam opens that platform's ladder (used by badges and notifications).
+  const [platform, setPlatform] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("platform"),
+  );
   const [period, setPeriod] = useState<"month" | "all">("month");
   const [metric, setMetric] = useState<"hours" | "trophies">("hours");
   const [ladder, setLadder] = useState<Ladder | null>(null);

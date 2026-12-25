@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import ReportButton from "@/components/ReportButton";
+import Badges from "@/components/Badges";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import PostCard from "@/components/PostCard";
@@ -128,6 +129,8 @@ function ProfileView() {
           </div>
         </div>
       </section>
+
+      <Badges badges={profile.badges} />
 
       <section className="stack">
         <h2>Mains</h2>

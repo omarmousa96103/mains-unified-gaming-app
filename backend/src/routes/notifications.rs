@@ -56,6 +56,8 @@ pub struct NotificationView {
     pub post_id: Option<Uuid>,
     /// First words of the post, for "liked your post: …"
     pub post_snippet: Option<String>,
+    /// Extra details for some kinds (badge won: game, platform, place, season; daily rank: before/now).
+    pub data: serde_json::Value,
     pub read: bool,
     pub created_at: String,
 }
@@ -69,6 +71,7 @@ struct Row {
     avatar_url: Option<String>,
     post_id: Option<Uuid>,
     post_body: Option<String>,
+    data: serde_json::Value,
     read_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
 }
@@ -76,12 +79,13 @@ struct Row {
 /// GET /notifications: the latest 50.
 pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<NotificationView>>> {
     let rows = sqlx::query_as::<_, Row>(
-        "SELECT n.id, n.kind, u.username, u.display_name, u.avatar_url, n.post_id, p.body AS post_body,
+        "SELECT n.id, n.kind, u.username, u.display_name, u.avatar_url, n.post_id, p.body AS post_body, n.data,
                 n.read_at, n.created_at
          FROM notifications n
          LEFT JOIN users u ON u.id = n.actor_id AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL
          LEFT JOIN posts p ON p.id = n.post_id AND p.deleted_at IS NULL
          WHERE n.user_id = $1 AND n.kind <> 'message'
+           AND (n.actor_id IS NULL OR u.id IS NOT NULL)  -- hide ones from banned or deleted players
          ORDER BY n.created_at DESC LIMIT 50",
     )
     .bind(user.id)
@@ -101,6 +105,7 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> AppResult
                     let s: String = b.chars().take(80).collect();
                     if b.chars().count() > 80 { format!("{s}…") } else { s }
                 }),
+                data: r.data,
                 read: r.read_at.is_some(),
                 created_at: r.created_at.format(&Rfc3339).unwrap_or_default(),
             })
@@ -118,7 +123,9 @@ pub struct Counts {
 pub async fn unread(State(state): State<AppState>, user: CurrentUser) -> AppResult<Json<Counts>> {
     let (notifications, messages): (i64, i64) = sqlx::query_as(
         "SELECT
-           (SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL AND kind <> 'message'),
+           (SELECT count(*) FROM notifications n LEFT JOIN users a ON a.id = n.actor_id
+              WHERE n.user_id = $1 AND n.read_at IS NULL AND n.kind <> 'message'
+                AND (n.actor_id IS NULL OR (a.banned_at IS NULL AND a.deletion_requested_at IS NULL))),
            (SELECT count(*) FROM conversations c
               JOIN users u ON u.id = CASE WHEN c.user_a = $1 THEN c.user_b ELSE c.user_a END
               WHERE (c.user_a = $1 OR c.user_b = $1) AND u.banned_at IS NULL AND u.deletion_requested_at IS NULL

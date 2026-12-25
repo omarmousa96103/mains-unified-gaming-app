@@ -53,6 +53,7 @@ export type Me = {
   skin: "default" | "cobalt" | "jade";
   is_premium: boolean;
   moderates: boolean;
+  notify_daily_rank: boolean;
   is_admin: boolean;
   is_minor: boolean;
   email_verified: boolean;
@@ -192,6 +193,7 @@ export type Profile = {
   member_since: string;
   roles: { admin: boolean; moderator_of: string[]; premium: boolean; verified: boolean };
   skin: "default" | "cobalt" | "jade";
+  badges: Badge[];
   top4: { position: number; title: string; slug: string; cover_url: string | null }[];
   linked: { platform: string; gamertag: string | null }[];
   followers_count: number;
@@ -209,6 +211,7 @@ export type Notification = {
   actor: Author | null;
   post_id: string | null;
   post_snippet: string | null;
+  data: Record<string, string | number>;
   read: boolean;
   created_at: string;
 };
@@ -269,3 +272,11 @@ export type ApplicationReview = {
 
 export type ModeratedCommunity = { game_slug: string; game_title: string; open_reports: number };
 export type BanView = { user: Author; reason: string | null; until: string | null; created_at: string };
+
+export type Badge = { game_slug: string; game_title: string; platform: string; place: 1 | 2 | 3; season: string; minutes: number };
+
+/** "2026-11" -> "Nov 2026" */
+export function seasonName(season: string) {
+  const [y, m] = season.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en", { month: "short", year: "numeric", timeZone: "UTC" });
+}

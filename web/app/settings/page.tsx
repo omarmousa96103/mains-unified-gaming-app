@@ -155,6 +155,8 @@ function Settings() {
           </label>
         </div>
 
+        <DailyRankToggle />
+
         <div className="card stack">
           <h2>Theme</h2>
           <div className="row" role="radiogroup" aria-label="Theme">
@@ -262,6 +264,34 @@ function DeleteAccount() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// Saved right away, like the theme.
+function DailyRankToggle() {
+  const { me, refresh } = useAuth();
+  const [on, setOn] = useState(me?.notify_daily_rank ?? true);
+  return (
+    <div className="card stack">
+      <h2>Notifications</h2>
+      <label className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={async (e) => {
+            const next = e.target.checked;
+            setOn(next);
+            try {
+              await api("/me", { method: "PATCH", body: { notify_daily_rank: next } });
+              refresh();
+            } catch {
+              setOn(!next);
+            }
+          }}
+        />
+        Daily ladder update (&quot;you moved up 3 places on Elden Ring&quot;) for your Top 4 games
+      </label>
     </div>
   );
 }

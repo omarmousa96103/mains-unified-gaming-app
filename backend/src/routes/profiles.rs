@@ -35,6 +35,8 @@ pub struct Profile {
     pub roles: Roles,
     /// The owner's Premium skin, shown to everyone who opens the profile.
     pub skin: String,
+    /// Monthly ladder badges, newest first.
+    pub badges: Vec<Badge>,
     pub top4: Vec<ProfileGame>,
     /// Linked platforms. `gamertag` is only filled in if the player chose to show it.
     pub linked: Vec<LinkedPlatform>,
@@ -147,6 +149,15 @@ pub async fn get_profile(
         _ => (false, false),
     };
 
+    let badges = sqlx::query_as::<_, Badge>(
+        "SELECT g.slug AS game_slug, g.title AS game_title, b.platform, b.place, to_char(b.season, 'YYYY-MM') AS season, b.minutes
+         FROM ladder_badges b JOIN games g ON g.id = b.game_id
+         WHERE b.user_id = $1 ORDER BY b.season DESC, b.place LIMIT 60",
+    )
+    .bind(row.id)
+    .fetch_all(&state.db)
+    .await?;
+
     Ok(Json(Profile {
         id: row.id,
         username: row.username,
@@ -157,6 +168,7 @@ pub async fn get_profile(
         gender: if row.show_gender { row.gender } else { None },
         member_since: row.created_at,
         skin: row.skin,
+        badges,
         roles: Roles {
             admin: row.is_admin,
             moderator_of: moderator_of.into_iter().map(|(t,)| t).collect(),
@@ -175,6 +187,18 @@ pub async fn get_profile(
 
 pub const SKINS: [&str; 3] = ["default", "cobalt", "jade"];
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Badge {
+    pub game_slug: String,
+    pub game_title: String,
+    pub platform: String,
+    /// 1 = gold, 2 = silver, 3 = bronze
+    pub place: i16,
+    /// "2026-12"
+    pub season: String,
+    pub minutes: i32,
+}
+
 #[derive(Deserialize)]
 pub struct UpdateMe {
     pub display_name: Option<String>,
@@ -187,6 +211,7 @@ pub struct UpdateMe {
     pub activity_visibility: Option<String>,
     pub theme: Option<String>,
     pub skin: Option<String>,
+    pub notify_daily_rank: Option<bool>,
 }
 
 /// PATCH /me: change only the fields that were sent.
@@ -265,7 +290,8 @@ pub async fn update_me(
             dm_privacy          = COALESCE($7, dm_privacy),
             activity_visibility = COALESCE($8, activity_visibility),
             theme               = COALESCE($9, theme),
-            skin                = COALESCE($10, skin)
+            skin                = COALESCE($10, skin),
+            notify_daily_rank   = COALESCE($11, notify_daily_rank)
          WHERE id = $1",
     )
     .bind(user.id)
@@ -278,6 +304,7 @@ pub async fn update_me(
     .bind(body.activity_visibility)
     .bind(body.theme)
     .bind(body.skin)
+    .bind(body.notify_daily_rank)
     .execute(&state.db)
     .await?;
 

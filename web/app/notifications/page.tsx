@@ -6,8 +6,26 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Avatar } from "@/components/PostCard";
-import { api, timeAgo, type Notification } from "@/lib/api";
+import { api, platformName, seasonName, timeAgo, type Notification } from "@/lib/api";
 import { useUnread } from "@/lib/unread";
+
+const PLACE = ["", "gold", "silver", "bronze"];
+
+// Notifications about yourself (no other player involved).
+function selfText(n: Notification) {
+  const d = n.data;
+  if (n.kind === "badge_won") {
+    return `You won ${PLACE[Number(d.place)]} on the ${d.game_title} ${platformName(String(d.platform))} ladder for ${seasonName(String(d.season).slice(0, 7))}!`;
+  }
+  if (n.kind === "daily_rank") {
+    const diff = Number(d.before) - Number(d.now);
+    const where = `${d.game_title} · ${platformName(String(d.platform))}`;
+    return diff > 0
+      ? `You moved up ${diff} ${diff === 1 ? "place" : "places"} on ${where}, now #${d.now}.`
+      : `You dropped ${-diff} ${diff === -1 ? "place" : "places"} on ${where}, now #${d.now}.`;
+  }
+  return null;
+}
 
 function text(n: Notification) {
   switch (n.kind) {
@@ -58,8 +76,13 @@ function List() {
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           {items.map((n) => (
             <div key={n.id} className={n.read ? "notif" : "notif unread"}>
-              <Avatar name={n.actor?.display_name ?? "M"} size={38} />
+              <Avatar name={n.actor?.display_name ?? (n.kind === "badge_won" ? "★" : n.kind === "daily_rank" ? "#" : "M")} size={38} />
               <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+                {selfText(n) ? (
+                  <Link href={`/ladders/${n.data.game_slug}?platform=${n.data.platform}`} style={{ color: "var(--text)" }}>
+                    {selfText(n)}
+                  </Link>
+                ) : (
                 <span>
                   {n.actor && (
                     <Link href={`/u/${n.actor.username}`}>
@@ -69,6 +92,7 @@ function List() {
                   {text(n)}
                   {n.post_snippet && <span className="muted">: “{n.post_snippet}”</span>}
                 </span>
+                )}
                 <span className="muted small">{timeAgo(n.created_at)}</span>
               </div>
             </div>

@@ -3,7 +3,7 @@
 mod accounts;
 mod communities;
 mod games;
-mod ladders;
+pub mod ladders;
 mod links;
 mod messages;
 mod moderation;
