@@ -42,7 +42,9 @@ pub fn parse_psn(v: &Value) -> Option<Status> {
 }
 
 pub fn parse_xbox(v: &Value) -> HashMap<String, Status> {
-    let list = v.as_array().cloned().or_else(|| v.get("people").and_then(Value::as_array).cloned()).unwrap_or_default();
+    let list = v.as_array().cloned().or_else(|| v.get("people").and_then(Value::as_array).cloned())
+        // One player may come back on their own instead of in a list.
+        .unwrap_or_else(|| vec![v.clone()]);
     list.iter()
         .filter_map(|p| {
             let id = p["xuid"].as_str()?.to_string();
@@ -168,12 +170,12 @@ async fn psn_round(db: &PgPool, http: &reqwest::Client, key: &[u8; 32]) -> anyho
 async fn xbox_round(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Result<()> {
     for chunk in accounts(db, "xbox").await.chunks(50) {
         let ids: Vec<&str> = chunk.iter().map(|c| c.1.as_str()).collect();
-        let v: Value = http
+        let v = http
             .get(format!("https://xbl.io/api/v2/{}/presence", ids.join(",")))
             .header("X-Authorization", key)
             .header("Accept", "application/json")
             .send().await?.error_for_status()?.json().await?;
-        save_all(db, chunk, parse_xbox(&v)).await;
+        save_all(db, chunk, parse_xbox(&crate::xbox::unwrap(v))).await;
     }
     Ok(())
 }

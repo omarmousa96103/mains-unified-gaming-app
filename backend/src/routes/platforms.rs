@@ -174,7 +174,10 @@ pub async fn verify_code(State(state): State<AppState>, user: CurrentUser, Path(
         }
         "xbox" => {
             let key = state.config.openxbl_api_key.clone().ok_or(AppError::bad("NOT_CONFIGURED", "Not switched on yet"))?;
-            let p = xbox::find(&key, &handle).await.map_err(AppError::Internal)?.ok_or_else(not_found)?;
+            let p = xbox::find(&key, &handle).await.map_err(|e| {
+                tracing::warn!("Xbox lookup failed: {e:#}");
+                AppError::bad("XBOX_UNREACHABLE", "Couldn't reach Xbox right now. Try again in a few minutes.")
+            })?.ok_or_else(not_found)?;
             if !p.bio.to_uppercase().contains(&code) {
                 return Err(missing("Xbox bio"));
             }
