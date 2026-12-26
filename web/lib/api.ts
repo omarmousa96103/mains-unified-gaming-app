@@ -90,10 +90,42 @@ export type GamePage = Game & {
   member_count: number;
   is_member: boolean;
   my_role: string | null;
-  can_moderate: boolean;
-  application_pending: boolean;
-  banned: boolean;
+  developers: string[];
+  publishers: string[];
+  tags: string[];
+  website: string | null;
+  age_rating: string | null;
+  playtime_hours: number | null;
+  counts: { reviews: number; players: number; lists: number };
+  cast: Person[];
+  crew: Person[];
 };
+
+/** role = the character they play, or their job. May be empty. */
+export type Person = { name: string; role: string };
+
+export type GamePlayers = {
+  items: { username: string; display_name: string; avatar_url: string | null; rating: number | null; logged: boolean; minutes: number | null; i_follow: boolean }[];
+  total: number;
+  shown: number;
+};
+
+export type GameList = {
+  id: string;
+  author: Author;
+  title: string;
+  description: string;
+  ranked: boolean;
+  private: boolean;
+  like_count: number;
+  liked_by_me: boolean;
+  mine: boolean;
+  game_count: number;
+  preview: { title: string; slug: string; cover_url: string | null }[];
+  updated_at: string;
+};
+export type GameListPage = GameList & { games: Game[] };
+export type MyList = { id: string; title: string; private: boolean; has_game: boolean };
 
 export type Author = { username: string; display_name: string; avatar_url: string | null };
 
@@ -240,7 +272,7 @@ export type Notification = {
   id: string;
   kind:
     | "follow" | "post_like" | "comment" | "message" | "friend_online" | "daily_rank" | "badge_won"
-    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban" | "review_like" | "mod_removed";
+    | "mod_approved" | "mod_rejected" | "content_removed" | "community_ban" | "review_like" | "list_like" | "mod_removed";
   actor: Author | null;
   post_id: string | null;
   post_snippet: string | null;

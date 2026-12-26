@@ -54,6 +54,8 @@ function text(n: Notification) {
       return "Something you posted was removed for breaking the rules.";
     case "review_like":
       return `liked your review of ${n.data.game_title}`;
+    case "list_like":
+      return `liked your list ${n.data.title}`;
     case "community_ban":
       return "You were banned from a community for breaking the rules.";
     default:
@@ -101,7 +103,7 @@ function List() {
                         <strong>{n.actor.display_name}</strong>
                       </Link>
                     )}{" "}
-                    {n.post_id ? <Link href={`/p/${n.post_id}`}>{text(n)}</Link> : text(n)}
+                    {n.post_id || n.data.list_id ? <Link href={n.post_id ? `/p/${n.post_id}` : `/list/${n.data.list_id}`}>{text(n)}</Link> : text(n)}
                     {n.post_snippet && <span className="muted">: {n.post_snippet}</span>}
                   </>
                 )}{" "}

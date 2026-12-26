@@ -28,10 +28,12 @@ A social network for gamers: Top 4 games ("your mains"), a community per game wi
 - Following is one-way; two people who follow each other are friends. Messages are one-to-one; communities have live chat; no custom group chats.
 - Picking a Top 4 game joins its community. Removing the game doesn't leave it.
 - Game logs work like Letterboxd: first time or replay, half-star rating, review, spoilers hidden until tapped.
+- A game's page never shows reviews right away: three boxes (Reviews, Members, Lists) open their own pages; then Cast, Crew, Details, Genres; then the community (Posts, Chat, Ladder). Voice cast comes from Wikidata, crew and details from RAWG.
+- Members counts everyone who played, but names only people whose activity the viewer may see. Lists are public unless private.
 - Pressing someone in live chat opens a Discord-style profile (`web/components/ProfileSheet.tsx`). Pickable roles are listed in `backend/src/routes/roles.rs`.
 
 ## Design
-Flat, compact and lively, like Letterboxd. Thin lines instead of cards. No purple anywhere. Warm charcoal `#1d1b19` or white, one yellow accent `#ffc636`. Barlow, with Barlow Condensed for titles and numbers. Rare actions go in the "..." menu. Short, plain wording. Must work on a 390 px phone: five tabs at the bottom (Home, Search, Communities, Messages, Profile).
+Flat, compact and lively, like Letterboxd. Thin lines instead of cards. No purple anywhere. Warm charcoal `#1d1b19` or white, one yellow accent `#ffc636`. Barlow, with Barlow Condensed for titles and numbers. Rare actions go in the "..." menu. Short, plain wording. Motion answers a touch (a pressed poster grows into its page, hearts bounce, pop-ups rise); nothing moves on its own, and it's all off for people who ask for less motion (see "Motion" in `globals.css` and `lib/motion.ts`). Must work on a 390 px phone: five tabs at the bottom (Home, Search, Communities, Messages, Profile).
 
 ## Not tested against the real services yet
-RAWG, Steam, PlayStation, Xbox, FACEIT, Fortnite, Apex, Cloudflare R2 and Resend need the owner's keys. Expect small fixes.
+RAWG, Wikidata, Steam, PlayStation, Xbox, FACEIT, Fortnite, Apex, Cloudflare R2 and Resend need the owner's keys. Expect small fixes.

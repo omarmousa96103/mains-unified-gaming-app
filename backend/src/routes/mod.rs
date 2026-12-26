@@ -10,6 +10,7 @@ pub use email_auth::send_verification;
 mod games;
 pub mod ladders;
 mod links;
+mod lists;
 mod logs;
 mod messages;
 mod platforms;
@@ -134,6 +135,15 @@ pub fn router(state: AppState) -> Router {
         // Games and Top 4
         .route("/games/search", get(games::search))
         .route("/games/{slug}", get(games::get_game))
+        .route("/games/{slug}/players", get(lists::players))
+        // Lists
+        .route("/games/{slug}/lists", get(lists::with_game))
+        .route("/games/{slug}/my-lists", get(lists::mine_for_game))
+        .route("/users/{username}/lists", get(lists::by_user))
+        .route("/lists", post(lists::create))
+        .route("/lists/{id}", get(lists::get).put(lists::update).delete(lists::delete))
+        .route("/lists/{id}/games/{slug}", post(lists::add_game).delete(lists::remove_game))
+        .route("/lists/{id}/like", post(lists::like).delete(lists::unlike))
         // Game logs and reviews
         .route("/games/{slug}/logs", post(logs::create))
         .route("/games/{slug}/reviews", get(logs::game_reviews))

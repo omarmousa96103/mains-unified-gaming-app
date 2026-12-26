@@ -33,7 +33,7 @@ const REASON: Record<string, string> = {
   underage: "Under 13",
   other: "Other",
 };
-const WHAT: Record<string, string> = { post: "Post", comment: "Comment", chat_message: "Chat message", user: "Player", review: "Review" };
+const WHAT: Record<string, string> = { post: "Post", comment: "Comment", chat_message: "Chat message", user: "Player", review: "Review", list: "List" };
 
 function Moderation() {
   const { me } = useAuth();

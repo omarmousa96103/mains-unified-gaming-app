@@ -4,7 +4,9 @@
 // game's name: flat shapes picked by its slug, with the title set large.
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { growPoster, rememberGame } from "@/lib/motion";
 
 // [background, shape, second shape, title]
 const INKS: [string, string, string, string][] = [
@@ -104,9 +106,20 @@ export function Cover({ title, slug, url, size = 40 }: { title: string; slug: st
 }
 
 export default function GameTile({ title, slug, coverUrl, href }: { title: string; slug: string; coverUrl?: string | null; href?: string }) {
+  const router = useRouter();
   const poster = <Poster title={title} slug={slug} url={coverUrl} />;
   return href ? (
-    <Link href={href} aria-label={title}>
+    <Link
+      href={href}
+      aria-label={title}
+      className="tile"
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // opening in a new tab
+        e.preventDefault();
+        rememberGame(slug, { title, cover_url: coverUrl });
+        growPoster(e.currentTarget.querySelector<HTMLElement>(".poster"), () => router.push(href));
+      }}
+    >
       {poster}
     </Link>
   ) : (

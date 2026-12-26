@@ -1,6 +1,6 @@
 "use client";
 
-// A game's page and its community: details, join/leave, posts, live chat, top players.
+// A game's page: scores, the three boxes (reviews, members, lists), cast and details, then its community.
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -28,13 +28,15 @@ import {
 import { useAuth } from "@/lib/auth";
 import Dialog from "@/components/Dialog";
 import LogDialog from "@/components/LogDialog";
-import LogCard from "@/components/LogCard";
+import AddToList from "@/components/AddToList";
+import GameInfo from "@/components/GameInfo";
+import { gameHint } from "@/lib/motion";
 import ReportButton from "@/components/ReportButton";
 import ProfileSheet from "@/components/ProfileSheet";
 import MoreMenu from "@/components/MoreMenu";
 import LadderList from "@/components/LadderList";
 
-type Tab = "posts" | "reviews" | "chat" | "top";
+type Tab = "posts" | "chat" | "top";
 
 export default function GameCommunityPage() {
   return (
@@ -54,7 +56,8 @@ function GameCommunity() {
   const [showMore, setShowMore] = useState(false);
   const [reviews, setReviews] = useState<ReviewsPage | null>(null);
   const [logOpen, setLogOpen] = useState(false);
-  const [editing, setEditing] = useState<GameLog | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [logged, setLogged] = useState<GameLog | null>(null);
   const { me } = useAuth();
   const loadReviews = useCallback(() => {
     api<ReviewsPage>(`/games/${slug}/reviews`)
@@ -88,15 +91,36 @@ function GameCommunity() {
   }
 
   if (notFound) return <p className="muted">We couldn&apos;t find that game.</p>;
-  if (!game || !community) return <p className="muted">Loading…</p>;
+  if (!game || !community) {
+    // We usually know the poster already (it was just pressed), so show it while the rest loads.
+    const hint = gameHint(slug);
+    if (!hint) return <p className="muted">Loading…</p>;
+    return (
+      <div className="narrow">
+        <section className="game-head">
+          <span className="grown">
+            <Poster title={hint.title} slug={slug} url={hint.cover_url} />
+          </span>
+          <h1>{hint.title}</h1>
+        </section>
+      </div>
+    );
+  }
 
-  const facts = [game.release_year, game.genres.slice(0, 2).join(", ")].filter(Boolean).join(", ");
+  const facts = [game.release_year, game.developers[0]].filter(Boolean).join(", ");
   const description = game.summary ?? "";
+  const boxes: [string, string, number][] = [
+    ["reviews", game.counts.reviews === 1 ? "Review" : "Reviews", game.counts.reviews],
+    ["members", game.counts.players === 1 ? "Member" : "Members", game.counts.players],
+    ["lists", game.counts.lists === 1 ? "List" : "Lists", game.counts.lists],
+  ];
 
   return (
     <div className="narrow">
       <section className="game-head">
-        <Poster title={game.title} slug={game.slug} url={game.cover_url} />
+        <span className="grown">
+          <Poster title={game.title} slug={game.slug} url={game.cover_url} />
+        </span>
         <div className="stack" style={{ gap: 10 }}>
           <div>
             <h1>{game.title}</h1>
@@ -104,7 +128,7 @@ function GameCommunity() {
           </div>
           <div className="scores">
             {reviews && reviews.ratings > 0 && (
-              <button onClick={() => setTab("reviews")}>
+              <span>
                 <span className="num">
                   {reviews.average?.toFixed(1)}
                   <span className="stars" style={{ fontSize: 17, marginLeft: 2 }}>
@@ -112,7 +136,7 @@ function GameCommunity() {
                   </span>
                 </span>
                 Mains
-              </button>
+              </span>
             )}
             {game.critic_rating != null && (
               <span>
@@ -125,126 +149,133 @@ function GameCommunity() {
               </span>
             )}
           </div>
-          <div className="row" style={{ gap: 8 }}>
-            {me && (
-              <button
-                className={community.is_member ? "btn btn-primary" : "btn"}
-                onClick={() => {
-                  setEditing(null);
-                  setLogOpen(true);
-                }}
-              >
+          {me && (
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn btn-primary" onClick={() => setLogOpen(true)}>
                 {reviews?.my_logs.length ? "Log again" : "Log it"}
               </button>
-            )}
-            {community.banned ? (
-              <span className="muted small">You&apos;re banned from this community.</span>
-            ) : (
-              <button
-                className={community.is_member ? "btn" : "btn btn-primary"}
-                onClick={toggleJoin}
-                disabled={busy}
-                aria-pressed={community.is_member}
-              >
-                {community.is_member ? "Joined" : "Join"}
+              <button className="btn" onClick={() => setListOpen(true)}>
+                Add to list
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </section>
 
-      <div className="stack" style={{ gap: 6, padding: "14px 0 8px" }}>
-        {description && (
+      {logged && (
+        <p className="note panel" role="status" style={{ marginTop: 14 }}>
+          Logged. It&apos;s in <Link href={`/u/${me?.username}`}>your diary</Link>
+          {logged.review ? (
+            <>
+              {" "}and in <Link href={`/g/${slug}/reviews`}>Reviews</Link>
+            </>
+          ) : null}
+          .
+        </p>
+      )}
+
+      {description && (
+        <div className="stack" style={{ gap: 6, paddingTop: 14, alignItems: "flex-start" }}>
           <p className={showMore ? undefined : "clamp"} style={{ color: "var(--text-2)" }}>
             {description}
           </p>
-        )}
-        {showMore && (
-          <div className="stack small muted" style={{ gap: 4 }}>
-            {game.platform_names.length > 0 && <span>On {game.platform_names.join(", ")}</span>}
-            {community.moderators.length > 0 && (
-              <span>
-                Moderated by{" "}
-                {community.moderators.map((m, i) => (
-                  <span key={m.username}>
-                    {i > 0 && ", "}
-                    <Link href={`/u/${m.username}`}>{m.display_name}</Link>
-                  </span>
-                ))}
-              </span>
-            )}
-            {game.from_igdb && <span>Game info from IGDB.com</span>}
-            {game.rawg_slug && (
-              <span>
-                Game info and picture from{" "}
-                <a href={`https://rawg.io/games/${game.rawg_slug}`} target="_blank" rel="noreferrer">
-                  RAWG
-                </a>
-              </span>
-            )}
-            <ModRow community={community} onChange={load} />
-          </div>
-        )}
-        <div className="row between small muted">
-          <span>
-            {community.member_count.toLocaleString()} {community.member_count === 1 ? "member" : "members"}
-            {community.in_chat > 0 && `, ${community.in_chat} in chat now`}
-          </span>
-          <button className="link-btn" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
-            {showMore ? "Less" : "More"}
-          </button>
+          {description.length > 160 && (
+            <button className="link-btn" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
+              {showMore ? "Less" : "More"}
+            </button>
+          )}
         </div>
-      </div>
-
-      <div className="tabs" role="tablist" aria-label="Community sections">
-        {(
-          [
-            ["posts", "Posts"],
-            ["reviews", "Reviews"],
-            ["chat", "Chat"],
-            ["top", "Ladder"],
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "posts" && <Posts slug={slug} isMember={community.is_member} onJoin={toggleJoin} />}
-      {tab === "reviews" && (
-        <Reviews
-          data={reviews}
-          onEdit={(l) => {
-            setEditing(l);
-            setLogOpen(true);
-          }}
-          onChange={loadReviews}
-          onLog={
-            me
-              ? () => {
-                  setEditing(null);
-                  setLogOpen(true);
-                }
-              : undefined
-          }
-        />
       )}
+
+      <nav className="boxes" aria-label="Reviews, members and lists">
+        {boxes.map(([page, label, n]) => (
+          <Link key={page} href={`/g/${slug}/${page}`} className={page}>
+            <span className="num">{n.toLocaleString()}</span>
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      <GameInfo game={game} />
+
+      <section className="section" style={{ paddingBottom: 0 }}>
+        <div className="row between nowrap" style={{ alignItems: "flex-start" }}>
+          <div>
+            <h2>Community</h2>
+            <span className="muted small">
+              {community.member_count.toLocaleString()} joined
+              {community.in_chat > 0 && `, ${community.in_chat} in chat now`}
+            </span>
+          </div>
+          {community.banned ? (
+            <span className="muted small">You&apos;re banned from this community.</span>
+          ) : (
+            <button className={community.is_member ? "btn" : "btn btn-primary"} onClick={toggleJoin} disabled={busy} aria-pressed={community.is_member}>
+              {community.is_member ? "Joined" : "Join"}
+            </button>
+          )}
+        </div>
+        <div className="row small muted" style={{ gap: "4px 16px", paddingTop: 4 }}>
+          {community.moderators.length > 0 && (
+            <span>
+              Moderated by{" "}
+              {community.moderators.map((m, i) => (
+                <span key={m.username}>
+                  {i > 0 && ", "}
+                  <Link href={`/u/${m.username}`}>{m.display_name}</Link>
+                </span>
+              ))}
+            </span>
+          )}
+          <ModRow community={community} onChange={load} />
+        </div>
+        <div className="tabs" role="tablist" aria-label="Community sections">
+          {(
+            [
+              ["posts", "Posts"],
+              ["chat", "Chat"],
+              ["top", "Ladder"],
+            ] as [Tab, string][]
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div key={tab} className="panel">
+          {tab === "posts" && <Posts slug={slug} isMember={community.is_member} onJoin={toggleJoin} />}
+          {tab === "chat" && <Chat slug={slug} isMember={community.is_member} canModerate={community.can_moderate} />}
+          {tab === "top" && <TopPlayers slug={slug} platforms={game.platforms} />}
+        </div>
+      </section>
+
+      <p className="muted small" style={{ paddingTop: 18 }}>
+        {game.from_igdb && "Game info from IGDB.com"}
+        {game.rawg_slug && (
+          <>
+            Game info and picture from{" "}
+            <a href={`https://rawg.io/games/${game.rawg_slug}`} target="_blank" rel="noreferrer">
+              RAWG
+            </a>
+          </>
+        )}
+      </p>
+
       <LogDialog
         open={logOpen}
         onClose={() => setLogOpen(false)}
         gameSlug={slug}
         gameTitle={game.title}
         platforms={game.platforms}
-        existing={editing}
         isReplayLikely={!!reviews?.my_logs.length}
-        onSaved={() => {
+        // Stay here: the reviews are behind their own box.
+        onSaved={(l) => {
+          setLogged(l);
           loadReviews();
-          setTab("reviews");
+          load();
         }}
       />
-      {tab === "chat" && <Chat slug={slug} isMember={community.is_member} canModerate={community.can_moderate} />}
-      {tab === "top" && <TopPlayers slug={slug} platforms={game.platforms} />}
+      <AddToList slug={slug} open={listOpen} onClose={() => setListOpen(false)} onChange={load} />
     </div>
   );
 }
@@ -393,6 +424,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
   const bottom = useRef<HTMLDivElement>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const blockedNow = useRef(new Set<string>());
+  const fresh = useRef(new Set<string>()); // arrived while you watch: these slide in
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -415,6 +447,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
           setMessages((m) => m.filter((x) => x.id !== msg.id)); // a moderator removed it
           return;
         }
+        fresh.current.add(msg.id);
         setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg].slice(-200)));
       };
       socket.onclose = () => {
@@ -449,6 +482,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
     setError(null);
     try {
       const msg = await api<ChatMessage>(`/communities/${slug}/chat`, { method: "POST", body: { body: draft } });
+      fresh.current.add(msg.id);
       setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg]));
       setDraft("");
     } catch (err) {
@@ -470,7 +504,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
       <div className="chat-log">
         {messages.length === 0 && <p className="muted">No messages yet. Say hi.</p>}
         {messages.map((m) => (
-          <div key={m.id} className="chat-line">
+          <div key={m.id} className={fresh.current.has(m.id) ? "chat-line fresh" : "chat-line"}>
             <button type="button" className="plain" onClick={() => setViewing(m.sender.username)} aria-label={`${m.sender.display_name}'s profile`}>
               <Avatar name={m.sender.display_name} url={m.sender.avatar_url} size={28} />
             </button>
@@ -645,73 +679,5 @@ function ModRow({ community, onChange }: { community: CommunityPage; onChange: (
         </form>
       </Dialog>
     </>
-  );
-}
-
-// Reviews tab: rating spread, your own logs, then everyone's written reviews.
-function Reviews({
-  data,
-  onEdit,
-  onChange,
-  onLog,
-}: {
-  data: ReviewsPage | null;
-  onEdit: (l: GameLog) => void;
-  onChange: () => void;
-  onLog?: () => void;
-}) {
-  const [sort, setSort] = useState<"recent" | "popular">("recent");
-  const [items, setItems] = useState<GameLog[] | null>(null);
-  const { slug } = useParams<{ slug: string }>();
-  useEffect(() => {
-    // Your own logs are listed above, so leave them out here.
-    if (sort === "recent") setItems(data ? data.items.filter((l) => !l.mine) : null);
-    else api<ReviewsPage>(`/games/${slug}/reviews?sort=popular`).then((r) => setItems(r.items.filter((l) => !l.mine)));
-  }, [sort, data, slug]);
-  if (!data) return <p className="muted">Loading…</p>;
-  const max = Math.max(1, ...data.histogram);
-  return (
-    <div>
-      <div className="card row nowrap" style={{ gap: 18, alignItems: "flex-end" }}>
-        <div>
-          <span className="num" style={{ fontSize: 36 }}>
-            {data.average ? data.average.toFixed(1) : "–"}
-          </span>
-          <div className="muted small">
-            {data.ratings} {data.ratings === 1 ? "rating" : "ratings"}
-          </div>
-        </div>
-        <div className="hist" style={{ flex: 1, maxWidth: 260 }} role="img" aria-label="Ratings from half a star to five stars">
-          {data.histogram.map((n, i) => (
-            <span key={i} style={{ height: `${(n / max) * 100}%` }} title={`${(i + 1) / 2} stars: ${n}`} />
-          ))}
-        </div>
-        <div className="seg" style={{ marginLeft: "auto" }}>
-          {(["recent", "popular"] as const).map((x) => (
-            <button key={x} aria-pressed={sort === x} onClick={() => setSort(x)}>
-              {x === "recent" ? "New" : "Top"}
-            </button>
-          ))}
-        </div>
-      </div>
-      {data.my_logs.map((l) => (
-        <LogCard key={l.id + l.created_at} log={l} onEdit={onEdit} onDeleted={onChange} />
-      ))}
-      {items === null ? (
-        <p className="card muted">Loading…</p>
-      ) : (
-        items.map((l) => <LogCard key={l.id} log={l} onEdit={onEdit} onDeleted={onChange} />)
-      )}
-      {items?.length === 0 && data.my_logs.length === 0 && (
-        <p className="card muted">
-          No reviews yet.{" "}
-          {onLog && (
-            <button className="link-btn inline-link" onClick={onLog}>
-              Write the first one
-            </button>
-          )}
-        </p>
-      )}
-    </div>
   );
 }

@@ -26,7 +26,7 @@ export default function ReportButton({
   label = "Report",
   className = "link-btn",
 }: {
-  targetType: "post" | "comment" | "chat_message" | "user" | "review";
+  targetType: "post" | "comment" | "chat_message" | "user" | "review" | "list";
   targetId?: string;
   username?: string;
   label?: string;
@@ -57,7 +57,7 @@ export default function ReportButton({
     }
   }
 
-  const what = { post: "post", comment: "comment", chat_message: "message", user: "player", review: "review" }[targetType];
+  const what = { post: "post", comment: "comment", chat_message: "message", user: "player", review: "review", list: "list" }[targetType];
 
   return (
     <>

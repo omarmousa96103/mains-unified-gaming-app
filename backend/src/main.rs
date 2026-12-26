@@ -18,6 +18,7 @@ mod platform_stats;
 mod presence;
 mod psn;
 mod rawg;
+mod wikidata;
 mod routes;
 mod steam;
 mod storage;

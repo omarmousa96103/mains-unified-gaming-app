@@ -448,6 +448,8 @@ pub async fn report(State(state): State<AppState>, user: CurrentUser, Json(b): J
         "review" => sqlx::query_as(
             "SELECT l.id, l.user_id, c.id FROM game_logs l LEFT JOIN communities c ON c.game_id = l.game_id WHERE l.id = $1")
             .bind(b.target_id).fetch_optional(&state.db).await?,
+        "list" => sqlx::query_as("SELECT id, user_id, NULL::uuid FROM game_lists WHERE id = $1 AND can_see_list($2, id)")
+            .bind(b.target_id).bind(user.id).fetch_optional(&state.db).await?,
         "user" => {
             let name = b.username.as_deref().unwrap_or_default();
             sqlx::query_as("SELECT id, id, NULL::uuid FROM users WHERE username = lower($1)")
@@ -542,12 +544,14 @@ pub async fn reports(State(state): State<AppState>, user: CurrentUser, Query(p):
                   WHEN 'comment' THEN (SELECT body FROM comments WHERE id = r.target_id)
                   WHEN 'chat_message' THEN (SELECT body FROM community_chat_messages WHERE id = r.target_id)
                   WHEN 'review' THEN (SELECT review FROM game_logs WHERE id = r.target_id)
+                  WHEN 'list' THEN (SELECT title || E'\\n' || description FROM game_lists WHERE id = r.target_id)
                   ELSE (SELECT bio FROM users WHERE id = r.target_id) END AS content,
                 CASE r.target_type
                   WHEN 'post' THEN (SELECT deleted_at IS NOT NULL FROM posts WHERE id = r.target_id)
                   WHEN 'comment' THEN (SELECT deleted_at IS NOT NULL FROM comments WHERE id = r.target_id)
                   WHEN 'chat_message' THEN (SELECT deleted_by IS NOT NULL FROM community_chat_messages WHERE id = r.target_id)
                   WHEN 'review' THEN (SELECT deleted_at IS NOT NULL FROM game_logs WHERE id = r.target_id)
+                  WHEN 'list' THEN (SELECT deleted_at IS NOT NULL FROM game_lists WHERE id = r.target_id)
                   ELSE (SELECT banned_at IS NOT NULL FROM users WHERE id = r.target_id) END AS content_removed,
                 (SELECT count(*) FROM reports o WHERE o.target_id = r.target_id AND o.status = 'open' AND o.id <> r.id) AS same_target_reports,
                 r.created_at
@@ -693,6 +697,9 @@ async fn remove_content(state: &AppState, target_type: &str, target_id: Uuid, by
         }
         "review" => {
             sqlx::query("UPDATE game_logs SET deleted_at = COALESCE(deleted_at, now()) WHERE id = $1").bind(target_id).execute(&state.db).await?;
+        }
+        "list" => {
+            sqlx::query("UPDATE game_lists SET deleted_at = COALESCE(deleted_at, now()) WHERE id = $1").bind(target_id).execute(&state.db).await?;
         }
         _ => {}
     }

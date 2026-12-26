@@ -5,7 +5,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { pageArrived } from "@/lib/motion";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { UnreadProvider, useUnread } from "@/lib/unread";
@@ -36,7 +37,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-const SHOWS_GAMES = ["/home", "/search", "/games", "/communities", "/g/", "/ladders/", "/u/", "/onboarding"];
+const SHOWS_GAMES = ["/home", "/search", "/games", "/communities", "/g/", "/ladders/", "/u/", "/list/", "/onboarding"];
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { me } = useAuth();
@@ -47,6 +48,9 @@ function Shell({ children }: { children: React.ReactNode }) {
     if (me) setSkin(me.skin);
   }, [me, setSkin]);
   const pathname = usePathname();
+  useLayoutEffect(pageArrived, [pathname]);
+  // Pages fade in, except when a poster is already growing into this one. Decided once, on arrival.
+  const [fades] = useState(() => !document.documentElement.classList.contains("morphing"));
   if (!me) return null;
 
   // The same five places on every screen size: top bar on computers, bottom bar on phones.
@@ -88,7 +92,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="main">
+      <main className={fades ? "main fades" : "main"}>
         <ConfirmEmailBanner />
         {children}
         {/* RAWG's terms: a link on every page that shows their game info or pictures. */}

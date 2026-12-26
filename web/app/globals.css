@@ -325,7 +325,6 @@ textarea.input { padding: 10px 12px; min-height: 84px; resize: vertical; }
 html[data-font="small"] body { zoom: 0.9; }
 html[data-font="large"] body { zoom: 1.12; }
 html[data-font="xlarge"] body { zoom: 1.25; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (min-width: 761px) { .hide-desktop { display: none !important; } }
 
 /* A post sent in a message */
@@ -366,3 +365,90 @@ html[data-font="xlarge"] body { zoom: 1.25; }
 .poster .t.shot { left: 0; right: 0; bottom: 0; padding: 40% 7% 7%; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / 0.85)); }
 .credit { padding-top: 28px; text-align: center; font-size: 13px; color: var(--muted); }
 .credit a { color: inherit; text-decoration: underline; }
+
+/* ---- Game page ---- */
+.boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 18px 0 8px; }
+.boxes a { display: flex; flex-direction: column; gap: 2px; padding: 11px 12px 10px; border-radius: 6px; font-weight: 500; font-size: 15px; line-height: 1.2; }
+.boxes a:hover { text-decoration: none; filter: brightness(1.08); }
+.boxes .num { font-size: 32px; line-height: 1; }
+/* Inks from the drawn posters */
+.boxes .reviews { background: #ffc636; color: #1d1b19; }
+.boxes .members { background: #1f5c63; color: #fff6e5; }
+.boxes .lists { background: #b83d25; color: #fff6e5; }
+.credits { margin: 0; }
+.credits > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--border); line-height: 1.3; }
+.credits dt { flex: none; max-width: 55%; }
+.credits dd { margin: 0; text-align: right; color: var(--text-2); overflow-wrap: anywhere; }
+.credits dt:not(.muted) + dd { color: var(--muted); }
+.credits a { text-decoration: underline; text-underline-offset: 2px; }
+.subhead { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.subhead:hover { text-decoration: none; }
+
+/* ---- Lists ---- */
+.list-row { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.list-row:hover { text-decoration: none; }
+.list-row .txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.3; }
+.fan { display: flex; flex: none; width: 132px; }
+.fan .poster { width: 44px; flex: none; box-shadow: 0 0 0 1px var(--bg); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.fan .poster + .poster { margin-left: -22px; }
+.fan .poster.empty { aspect-ratio: 5 / 7; background: var(--surface-2); }
+.posters figcaption.rank { font-size: 20px; color: var(--text); text-align: center; }
+
+/* ---- Motion ----
+   Things answer when you touch them; nothing moves on its own. Short, and gone if the
+   person's device asks for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --spring: cubic-bezier(0.3, 1.7, 0.5, 1); --out: cubic-bezier(0.2, 0.8, 0.3, 1); interpolate-size: allow-keywords; }
+
+  /* Press a poster and it grows into the game's page. */
+  .grown { view-transition-name: game-poster; }
+  ::view-transition-group(game-poster) { animation-duration: 0.38s; animation-timing-function: var(--out); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.22s; }
+
+  /* Other pages: a quick fade of the content. The bars stay put. */
+  .main.fades { animation: appear 0.18s ease-out; }
+  .panel { animation: appear 0.2s ease-out; }
+  @keyframes appear { from { opacity: 0; } }
+
+  /* Buttons, boxes and posters give a little under your finger. */
+  .btn, .boxes a, .tile .poster, .pick .poster, .role.pickable { transition: transform 0.25s var(--spring), background-color 0.15s, color 0.15s, filter 0.15s; }
+  .btn:active:not(:disabled), .boxes a:active, .tile:active .poster, .pick:active .poster, .role.pickable:active { transform: scale(0.95); transition-duration: 0.06s; }
+  .tabbar a > :first-child, .icon-btn svg { transition: transform 0.35s var(--spring); }
+  .tabbar a:active > :first-child, .icon-btn:active svg { transform: scale(0.8); transition-duration: 0.06s; }
+
+  /* Hearts and stars bounce back. */
+  .act svg { transition: transform 0.4s var(--spring), fill 0.15s; }
+  .act:active svg { transform: scale(0.6); transition-duration: 0.06s; }
+  .star-slot .star-glyph { transition: transform 0.35s var(--spring); }
+  .star-slot:active .star-glyph { transform: scale(0.75); transition-duration: 0.06s; }
+
+  /* The line under a tab draws itself. */
+  .tabs button { position: relative; }
+  .tabs button[aria-selected="true"] { border-color: transparent; }
+  .tabs button::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--accent); transform: scaleX(0); transition: transform 0.28s var(--out); }
+  .tabs button[aria-selected="true"]::after { transform: none; }
+
+  /* Pop-ups: rise from the bottom on phones, settle in on computers. */
+  .dialog { transition: transform 0.32s var(--out), opacity 0.2s; }
+  .dialog::backdrop { transition: background-color 0.25s; }
+  @starting-style {
+    .dialog[open] { opacity: 0; transform: translateY(40px); }
+    .dialog[open]::backdrop { background: rgb(0 0 0 / 0); }
+  }
+  @media (max-width: 760px) { @starting-style { .dialog[open] { opacity: 1; transform: translateY(100%); } } }
+  .more[open] > .menu { transform-origin: top right; animation: open-menu 0.16s var(--out); }
+  @keyframes open-menu { from { opacity: 0; transform: scale(0.9); } }
+  .fold::details-content { height: 0; overflow: clip; transition: height 0.28s var(--out), content-visibility 0.28s allow-discrete; }
+  .fold[open]::details-content { height: auto; }
+
+  /* New chat messages slide in; rating bars grow when you open Reviews. */
+  .chat-line.fresh { animation: arrive 0.3s var(--out); }
+  @keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+  .hist span { transform-origin: bottom; animation: grow 0.5s var(--out) backwards; animation-delay: calc(sibling-index() * 25ms); }
+  @keyframes grow { from { transform: scaleY(0); } }
+
+  /* The posters in a list spread out when you point at it. */
+  @media (hover: hover) { .list-row:hover .fan .poster + .poster { transform: translateX(3px); } }
+}
+.icon-btn:is(button) { background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
+.icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }

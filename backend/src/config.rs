@@ -19,6 +19,8 @@ pub struct Config {
     pub rawg_api_key: Option<String>,
     /// Only changed in tests.
     pub rawg_api_url: String,
+    /// Voice cast lookups. None switches them off.
+    pub wikidata_url: Option<String>,
     pub igdb_client_id: Option<String>,
     /// `true` when the API runs behind Caddy: then the visitor's address is read from X-Forwarded-For.
     pub trust_proxy: bool,
@@ -66,6 +68,7 @@ impl Config {
             trust_proxy: std::env::var("TRUST_PROXY").map(|v| v == "true").unwrap_or(false),
             rawg_api_key: optional("RAWG_API_KEY"),
             rawg_api_url: optional("RAWG_API_URL").unwrap_or_else(|| crate::rawg::API.into()),
+            wikidata_url: Some(optional("WIKIDATA_URL").unwrap_or_else(|| crate::wikidata::API.into())).filter(|u| u != "off"),
             igdb_client_id: optional("IGDB_CLIENT_ID"),
             igdb_client_secret: optional("IGDB_CLIENT_SECRET"),
             steam_api_key: optional("STEAM_API_KEY"),

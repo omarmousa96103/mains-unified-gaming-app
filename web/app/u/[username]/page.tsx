@@ -14,13 +14,14 @@ import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import FollowDialog from "@/components/FollowDialog";
 import { Roles } from "@/components/ProfileSheet";
+import ListRow from "@/components/ListRow";
 import MoreMenu from "@/components/MoreMenu";
 import PostCard, { Avatar } from "@/components/PostCard";
 import { ReplayIcon, ReviewIcon } from "@/components/Icons";
 import { Stars } from "@/components/Stars";
-import { api, ApiError, onlineOn, platformName, uploadPicture, type Diary, type Page, type Post, type Profile } from "@/lib/api";
+import { api, ApiError, onlineOn, platformName, uploadPicture, type Diary, type GameList, type Page, type Post, type Profile } from "@/lib/api";
 
-type Tab = "Profile" | "Diary" | "Posts";
+type Tab = "Profile" | "Diary" | "Lists" | "Posts";
 
 export default function ProfilePage() {
   return (
@@ -168,7 +169,7 @@ function ProfileView() {
         </header>
 
         <div className="tabs center" role="tablist" aria-label="Profile sections">
-          {(["Profile", "Diary", "Posts"] as Tab[]).map((t) => (
+          {(["Profile", "Diary", "Lists", "Posts"] as Tab[]).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
               {t}
             </button>
@@ -251,6 +252,8 @@ function ProfileView() {
 
         {tab === "Diary" && <DiarySection username={profile.username} diary={diary} setDiary={setDiary} />}
 
+        {tab === "Lists" && <UserLists username={profile.username} mine={profile.is_self} />}
+
         {tab === "Posts" && (
           <>
             {posts?.length === 0 && <p className="card muted">No posts yet.</p>}
@@ -260,6 +263,27 @@ function ProfileView() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function UserLists({ username, mine }: { username: string; mine: boolean }) {
+  const [lists, setLists] = useState<GameList[] | null>(null);
+  useEffect(() => {
+    api<GameList[]>(`/users/${username}/lists`).then(setLists).catch(() => setLists([]));
+  }, [username]);
+  return (
+    <div className="panel">
+      {mine && (
+        <div className="card row between nowrap">
+          <span className="muted">{lists?.length ? "Your lists" : "Best co-op games, worst endings, your backlog…"}</span>
+          <Link className="btn btn-primary" href="/list/new">
+            New list
+          </Link>
+        </div>
+      )}
+      {!mine && lists?.length === 0 && <p className="card muted">No lists yet.</p>}
+      {lists?.map((l) => <ListRow key={l.id} list={l} showAuthor={false} />)}
     </div>
   );
 }

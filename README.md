@@ -98,6 +98,8 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Account | `DELETE /me` (needs password; 30-day grace, logging in cancels) |
 | Moderation | `POST /communities/{slug}/mod-application`, `POST /reports`, `GET /moderation/reports`, `POST /moderation/reports/{id}/resolve`, community bans, `DELETE /comments/{id}`, `DELETE /chat/{id}` |
 | Admin | `GET /admin/mod-applications`, `POST /admin/mod-applications/{id}/decide`, `GET /admin/moderators`, `GET /admin/bans`, remove moderators, ban and lift bans |
+| Lists | `POST /lists`, `GET/PUT/DELETE /lists/{id}`, `POST/DELETE /lists/{id}/games/{slug}`, likes, `GET /users/{username}/lists`, `GET /games/{slug}/lists`, `GET /games/{slug}/my-lists` |
+| Who played it | `GET /games/{slug}/players` (counts everyone, names only people who share their activity) |
 | Roles | `GET/PUT /me/roles`; profiles take `?community=slug` (the pop-up in live chat) |
 | Blocking | `POST/DELETE /users/{username}/block`, `GET /me/blocks` |
 | Pictures and clips | `POST /uploads` (avatar, banner, post, poster, clip), `PUT /me/avatar`, `PUT /me/banner`, `PUT /me/top4/{position}/poster` |

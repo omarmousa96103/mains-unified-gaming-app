@@ -3,8 +3,8 @@
 //! The free plan allows 20,000 requests a month, so we are careful with them:
 //! - Once a week: the 10,000 most popular games, 40 at a time (250 requests).
 //! - Once a day: new and upcoming releases (10 requests).
-//! - A game's description needs a request of its own. It's fetched the first time someone opens the
-//!   game's page and then kept.
+//! - A game's description, maker and crew need two requests of their own. They're fetched the first
+//!   time someone opens the game's page and then kept.
 //! Every request is counted, and we stop at MONTHLY_LIMIT.
 //!
 //! Search runs on our copy, so the website never calls RAWG. RAWG's terms ask for a link back to
@@ -110,6 +110,81 @@ fn clean_description(text: &str) -> Option<String> {
     let cut = text.find("\nEspañol").unwrap_or(text.len());
     let t = text[..cut].trim();
     (!t.is_empty()).then(|| t.to_string())
+}
+
+/// The extra facts on a game's own RAWG page.
+#[derive(Deserialize)]
+struct Details {
+    /// Plain text. Not in their guide, so `description` is the fallback.
+    description_raw: Option<String>,
+    description: Option<String>,
+    developers: Option<Vec<Named>>,
+    publishers: Option<Vec<Named>>,
+    website: Option<String>,
+    /// Hours, on average
+    playtime: Option<i32>,
+    esrb_rating: Option<Named>,
+    tags: Option<Vec<Tag>>,
+}
+
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+    #[serde(default)]
+    slug: String,
+    language: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TeamMember {
+    name: String,
+    /// "director", "writer"...
+    positions: Option<Vec<Named>>,
+}
+
+async fn save_details(db: &PgPool, game: Uuid, d: Option<Details>, team: Vec<TeamMember>) -> anyhow::Result<()> {
+    let names = |v: Option<Vec<Named>>| v.unwrap_or_default().into_iter().map(|n| n.name).collect::<Vec<_>>();
+    let mut tx = db.begin().await?;
+    if let Some(d) = d {
+        let text = d.description_raw.or_else(|| d.description.as_deref().map(plain_text)).as_deref().and_then(clean_description);
+        let tags: Vec<String> = d
+            .tags
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t.language.as_deref().unwrap_or("eng") == "eng" && !["nsfw", "nudity", "sexual-content"].contains(&t.slug.as_str()) && !t.slug.starts_with("steam-"))
+            .map(|t| t.name)
+            .take(16)
+            .collect();
+        sqlx::query(
+            "UPDATE games SET summary = COALESCE($2, summary), developers = $3, publishers = $4, website = $5, playtime_hours = $6, age_rating = $7, tags = $8 WHERE id = $1",
+        )
+        .bind(game)
+        .bind(text)
+        .bind(names(d.developers))
+        .bind(names(d.publishers))
+        .bind(d.website.filter(|w| w.starts_with("https://") || w.starts_with("http://")))
+        .bind(d.playtime.filter(|h| *h > 0))
+        .bind(d.esrb_rating.map(|e| e.name))
+        .bind(tags)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("DELETE FROM game_people WHERE game_id = $1 AND source = 'rawg'").bind(game).execute(&mut *tx).await?;
+    for (i, p) in team.into_iter().enumerate() {
+        let mut jobs = names(p.positions).join(", ");
+        if let Some(first) = jobs.get(..1) {
+            jobs = first.to_uppercase() + &jobs[1..];
+        }
+        sqlx::query("INSERT INTO game_people (game_id, source, kind, name, role, position) VALUES ($1, 'rawg', 'crew', $2, $3, $4) ON CONFLICT DO NOTHING")
+            .bind(game)
+            .bind(p.name)
+            .bind(jobs)
+            .bind(i as i32)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 #[derive(Clone)]
@@ -218,7 +293,7 @@ impl Rawg {
         Ok(n)
     }
 
-    /// Fetches a game's description if we don't have it yet. Quick to give up: the page can do without.
+    /// Fetches a game's description, facts and crew if we don't have them yet. Quick to give up: the page can do without.
     pub async fn fill_details(&self, game: Uuid) -> anyhow::Result<()> {
         // Claims the game first, so a crowd opening the same page causes one request, not hundreds.
         let claimed: Option<i64> = sqlx::query_scalar(
@@ -228,18 +303,12 @@ impl Rawg {
         .fetch_optional(&self.db)
         .await?;
         let Some(rawg_id) = claimed else { return Ok(()) };
-        #[derive(Deserialize)]
-        struct Details {
-            /// Plain text. Not in their guide, so `description` is the fallback.
-            description_raw: Option<String>,
-            description: Option<String>,
-        }
-        match self.get::<Details>(&format!("/games/{rawg_id}"), &[]).await {
-            Ok(d) => {
-                let text = d.and_then(|d| d.description_raw.or_else(|| d.description.as_deref().map(plain_text))).as_deref().and_then(clean_description);
-                sqlx::query("UPDATE games SET summary = COALESCE($2, summary) WHERE id = $1").bind(game).bind(text).execute(&self.db).await?;
-                Ok(())
-            }
+        let path = format!("/games/{rawg_id}");
+        let team = format!("{path}/development-team");
+        let team_size = [("page_size", PAGE_SIZE.to_string())];
+        let result = tokio::try_join!(self.get::<Details>(&path, &[]), self.get::<PageOf<TeamMember>>(&team, &team_size));
+        match result {
+            Ok((details, team)) => save_details(&self.db, game, details, team.map(|t| t.results).unwrap_or_default()).await,
             Err(e) => {
                 sqlx::query("UPDATE games SET rawg_details_at = NULL WHERE id = $1").bind(game).execute(&self.db).await?;
                 Err(e)

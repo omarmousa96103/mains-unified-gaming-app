@@ -361,7 +361,10 @@ pub async fn diary(
         None => None,
     };
     let rows = sqlx::query_as::<_, Row>(&format!(
-        "{SELECT} AND l.user_id = $2 AND ($3::timestamptz IS NULL OR l.created_at < $3) ORDER BY l.created_at DESC LIMIT 30"
+        "{SELECT} AND l.user_id = $2 AND ($3::timestamptz IS NULL OR l.created_at < $3)
+           -- What an under-18 plays, and when, is for their friends. Reviews they published are public.
+           AND (l.review IS NOT NULL OR u.birth_date <= current_date - interval '18 years' OR can_see_activity($1, u.id))
+         ORDER BY l.created_at DESC LIMIT 30"
     ))
     .bind(viewer)
     .bind(user_id)

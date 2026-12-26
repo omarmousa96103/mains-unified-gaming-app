@@ -38,6 +38,7 @@ fn test_config() -> Config {
         trust_proxy: true,
         rawg_api_key: None,
         rawg_api_url: String::new(),
+        wikidata_url: None,
         igdb_client_id: None,
         igdb_client_secret: None,
         steam_api_key: None,
@@ -533,6 +534,90 @@ async fn roles_and_the_chat_profile(db: PgPool) {
     assert_eq!(app.get(&kid, "/users/sam").await["online"]["since"], first["since"]);
 }
 
+#[sqlx::test]
+async fn lists_of_games(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai, boss) = (app.player("sam").await, app.player("kai").await, app.admin("boss").await);
+    let game = |slug: &'static str| { let app = &app; async move { app.id(&format!("SELECT id FROM games WHERE slug = '{slug}'")).await } };
+    let (er, mc) = (game("elden-ring").await, game("minecraft").await);
+    let body = |title: &str, private: bool| json!({"title": title, "private": private, "ranked": true, "game_ids": [mc, er, mc, Uuid::new_v4()]});
+    assert_eq!(app.no(&sam, "POST", "/lists", body("  ", false)).await, "INVALID_TITLE");
+    let list = app.ok(&sam, "POST", "/lists", body("Rage quits", false)).await["id"].as_str().unwrap().to_string();
+    let secret = app.ok(&sam, "POST", "/lists", body("Guilty pleasures", true)).await["id"].as_str().unwrap().to_string();
+
+    let l = app.get(&kai, &format!("/lists/{list}")).await;
+    let slugs: Vec<&str> = l["games"].as_array().unwrap().iter().map(|g| g["slug"].as_str().unwrap()).collect();
+    assert_eq!(slugs, ["minecraft", "elden-ring"], "in order, no doubles, no made-up games");
+    // A private list is the owner's alone, everywhere.
+    app.no(&kai, "GET", &format!("/lists/{secret}"), Value::Null).await;
+    app.no(&kai, "POST", "/reports", json!({"target_type": "list", "target_id": secret, "reason": "spam"})).await;
+    app.ok(&kai, "POST", &format!("/lists/{secret}/like"), Value::Null).await;
+    assert_eq!(app.count("SELECT count(*) FROM game_list_likes").await, 0);
+    assert_eq!(app.get(&kai, "/users/sam/lists").await.as_array().unwrap().len(), 1);
+    assert_eq!(app.get(&kai, "/games/elden-ring/lists").await.as_array().unwrap().len(), 1);
+    assert_eq!(app.get(&kai, "/games/elden-ring").await["counts"]["lists"], 1);
+    assert_eq!(app.get(&sam, "/games/elden-ring").await["counts"]["lists"], 2);
+
+    // Only the owner changes it.
+    app.no(&kai, "PUT", &format!("/lists/{list}"), body("Hacked", false)).await;
+    app.no(&kai, "POST", &format!("/lists/{list}/games/hades"), Value::Null).await;
+    app.no(&kai, "DELETE", &format!("/lists/{list}"), Value::Null).await;
+    app.ok(&sam, "DELETE", &format!("/lists/{list}/games/minecraft"), Value::Null).await;
+    app.ok(&sam, "POST", &format!("/lists/{list}/games/fortnite"), Value::Null).await;
+    app.ok(&sam, "POST", &format!("/lists/{list}/games/fortnite"), Value::Null).await;
+    assert_eq!(app.get(&sam, &format!("/lists/{list}")).await["game_count"], 2);
+    assert_eq!(app.get(&sam, "/games/fortnite/my-lists").await.as_array().unwrap().iter().filter(|l| l["has_game"] == true).count(), 1);
+
+    app.ok(&kai, "POST", &format!("/lists/{list}/like"), Value::Null).await;
+    app.ok(&kai, "POST", &format!("/lists/{list}/like"), Value::Null).await;
+    assert_eq!(app.get(&kai, &format!("/lists/{list}")).await["like_count"], 1);
+    assert!(app.kinds(&sam).await.contains(&"list_like".to_string()));
+
+    // Reported lists go to the admin, who can remove them.
+    app.ok(&kai, "POST", "/reports", json!({"target_type": "list", "target_id": list, "reason": "hate"})).await;
+    let reports = app.get(&boss, "/moderation/reports").await;
+    let r = &reports.as_array().unwrap_or_else(|| reports["items"].as_array().unwrap())[0];
+    assert!(r["content"].as_str().unwrap().starts_with("Rage quits"));
+    app.ok(&kai, "POST", "/users/sam/block", Value::Null).await;
+    app.no(&kai, "GET", &format!("/lists/{list}"), Value::Null).await;
+    app.ok(&kai, "DELETE", "/users/sam/block", Value::Null).await;
+    app.ok(&boss, "POST", &format!("/moderation/reports/{}/resolve", r["id"].as_str().unwrap()), json!({"action": "remove"})).await;
+    app.no(&kai, "GET", &format!("/lists/{list}"), Value::Null).await;
+}
+
+#[sqlx::test]
+async fn who_played_it_respects_privacy(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai) = (app.player("sam").await, app.player("kai").await);
+    let kid = app.player_born("kid", "2012-01-01").await;
+    let names = |v: Value| { let mut n: Vec<String> = v["items"].as_array().unwrap().iter().map(|p| p["username"].as_str().unwrap().to_string()).collect(); n.sort(); n };
+    app.ok(&sam, "PATCH", "/me", json!({"activity_visibility": "everyone"})).await;
+    let log = json!({"playthrough": "first", "rating": 9});
+    app.ok(&sam, "POST", "/games/elden-ring/logs", log.clone()).await;
+    app.ok(&sam, "POST", "/games/elden-ring/logs", log.clone()).await;
+    app.ok(&kid, "POST", "/games/elden-ring/logs", log.clone()).await;
+    assert_eq!(names(app.get(&kai, "/games/elden-ring/players").await), ["sam"], "once each; a minor's activity is for friends only");
+    assert_eq!(app.get(&kai, "/games/elden-ring").await["counts"], json!({"reviews": 0, "players": 2, "lists": 0}), "the number counts everyone and names nobody");
+    let p = app.get(&kai, "/games/elden-ring/players").await;
+    assert_eq!((&p["total"], &p["shown"]), (&json!(2), &json!(1)));
+    assert_eq!(app.get(&kai, "/users/kid/logs").await["items"], json!([]), "their diary too");
+    assert_eq!(app.get(&kid, "/users/kid/logs").await["items"].as_array().unwrap().len(), 1);
+    assert_eq!(app.get(&kai, "/users/sam/logs").await["items"].as_array().unwrap().len(), 2);
+    app.friends(&kai, &kid).await;
+    assert_eq!(app.get(&kai, "/users/kid/logs").await["items"].as_array().unwrap().len(), 1);
+    assert_eq!(names(app.get(&kai, "/games/elden-ring/players").await), ["kid", "sam"]);
+
+    // Someone who hides their activity shows up only once they publish a review.
+    app.ok(&sam, "PATCH", "/me", json!({"activity_visibility": "nobody"})).await;
+    assert_eq!(names(app.get(&kai, "/games/elden-ring/players").await), ["kid"]);
+    app.ok(&sam, "POST", "/games/elden-ring/logs", json!({"playthrough": "replay", "rating": 6, "review": "Still hard"})).await;
+    let p = app.get(&kai, "/games/elden-ring/players").await;
+    assert_eq!(p["items"].as_array().unwrap().iter().find(|p| p["username"] == "sam").unwrap()["rating"], 6);
+    assert_eq!(app.get(&kai, "/games/elden-ring").await["counts"], json!({"reviews": 1, "players": 2, "lists": 0}));
+    app.ok(&sam, "POST", "/users/kai/block", Value::Null).await;
+    assert_eq!(names(app.get(&kai, "/games/elden-ring/players").await), ["kid"]);
+}
+
 /// A stand-in for RAWG, with answers shaped like theirs. Counts the description requests.
 async fn fake_rawg() -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use axum::{extract::{Path, Query}, routing::get, Json};
@@ -569,7 +654,26 @@ async fn fake_rawg() -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>)
         }))
         .route("/games/{id}", get(move |Path(id): Path<i64>| async move {
             count.fetch_add(1, Ordering::SeqCst);
-            Json(json!({"id": id, "description": "<p>Rise</p>", "description_raw": "Rise, Tarnished.\nEspañol\nLevántate."}))
+            Json(json!({"id": id, "description": "<p>Rise</p>", "description_raw": "Rise, Tarnished.\nEspañol\nLevántate.", "website": "javascript:alert(1)", "playtime": 40,
+                "developers": [{"id": 1, "name": "FromSoftware", "slug": "f"}], "publishers": [{"id": 2, "name": "Bandai Namco", "slug": "b"}], "esrb_rating": {"id": 4, "name": "Mature", "slug": "mature"},
+                "tags": [{"id": 1, "name": "Souls-like", "slug": "souls-like", "language": "eng"}, {"id": 2, "name": "Для одного игрока", "slug": "x", "language": "rus"}, {"id": 3, "name": "Nudity", "slug": "nudity", "language": "eng"}]}))
+        }))
+        .route("/games/{id}/development-team", get(|| async {
+            Json(json!({"count": 2, "next": null, "previous": null, "results": [
+                {"id": 1, "name": "Hidetaka Miyazaki", "slug": "m", "positions": [{"id": 1, "name": "director", "slug": "director"}, {"id": 2, "name": "writer", "slug": "writer"}]},
+                {"id": 2, "name": "Yui Tanimura", "slug": "t"}]}))
+        }))
+        // Wikidata's stand-in lives here too.
+        .route("/sparql", get(|Query(q): Query<HashMap<String, String>>| async move {
+            assert!(q["query"].contains("\"elden-ring\"") && q["query"].contains("\"Elden Ring\"@en"));
+            let c = |v: &str| json!({"type": "literal", "value": v});
+            Json(json!({"head": {}, "results": {"bindings": [
+                {"job": c("cast"), "personLabel": c("Q999")},
+                {"job": c("cast"), "personLabel": c("Joe Extra")},
+                {"job": c("cast"), "personLabel": c("Aimee-Ffion Edwards"), "roleLabel": c("Ranni")},
+                {"job": c("cast"), "personLabel": c("Aimee-Ffion Edwards"), "roleLabel": c("Renna")},
+                {"job": c("Director"), "personLabel": c("Hidetaka Miyazaki")},
+                {"job": c("Composer"), "personLabel": c("Tsukasa Saitoh")}]}}))
         }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -596,7 +700,7 @@ async fn the_game_library_comes_from_rawg(db: PgPool) {
     assert_eq!(app.id("SELECT id FROM games WHERE rawg_id = 9").await, app.id("SELECT id FROM games WHERE slug = 'mortal-kombat-1'").await, "same name and year");
     assert_eq!(app.count("SELECT count(*) FROM games WHERE slug = 'mortal-kombat-1-10'").await, 1, "a taken address gets a number");
 
-    let mut config = crate::config::Config { rawg_api_key: Some("test-key".into()), rawg_api_url: url, ..test_config() };
+    let mut config = crate::config::Config { rawg_api_key: Some("test-key".into()), wikidata_url: Some(format!("{url}/sparql")), rawg_api_url: url, ..test_config() };
     config.upload_dir = app.state.config.upload_dir.clone();
     app.state.config = std::sync::Arc::new(config);
     app.router = routes::router(app.state.clone());
@@ -605,6 +709,11 @@ async fn the_game_library_comes_from_rawg(db: PgPool) {
     assert_eq!((g["critic_rating"].as_f64(), g["user_rating"].as_f64().map(f64::round)), (Some(95.0), Some(88.0)));
     assert_eq!((g["rawg_slug"].as_str(), g["from_igdb"].as_bool(), g["is_member"].as_bool()), (Some("elden-ring"), Some(false), Some(true)));
     assert_eq!(g["platforms"], json!(["psn", "steam", "xbox"]), "an existing ladder stays");
+    assert_eq!((&g["developers"], &g["tags"], &g["website"]), (&json!(["FromSoftware"]), &json!(["Souls-like"]), &Value::Null), "only real web links");
+    assert_eq!(g["cast"], json!([{"name": "Aimee-Ffion Edwards", "role": "Ranni, Renna"}, {"name": "Joe Extra", "role": ""}]));
+    assert_eq!(g["crew"], json!([{"name": "Hidetaka Miyazaki", "role": "Director, writer"}, {"name": "Yui Tanimura", "role": ""}, {"name": "Tsukasa Saitoh", "role": "Composer"}]));
+    let action: Vec<Value> = app.get(&sam, "/games/search?genre=Action").await.as_array().unwrap().clone();
+    assert!(action.iter().any(|g| g["slug"] == "elden-ring") && action.iter().all(|g| g["slug"] != "hades"));
     app.get(&sam, "/games/elden-ring").await;
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "a description is fetched once");
 

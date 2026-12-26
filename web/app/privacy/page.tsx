@@ -69,7 +69,7 @@ export default function Privacy() {
       <ul>
         <li>Oracle Cloud (servers), Neon (database), Vercel (website), Cloudflare R2 (pictures), Resend (emails).</li>
         <li>When you link or add an account, we fetch your data from that platform at your request: Valve (Steam), Sony (PlayStation), Microsoft through OpenXBL (Xbox), FACEIT, fortnite-api.com, apexlegendsapi.com.</li>
-        <li>Game information and pictures come from RAWG. Your browser loads the pictures from RAWG&apos;s servers, which see your IP address like any website does. We send them no other personal data.</li>
+        <li>Game information and pictures come from RAWG. Your browser loads the pictures from RAWG&apos;s servers, which see your IP address like any website does. We send them no other personal data. Voice cast comes from Wikidata; no personal data is sent to them.</li>
       </ul>
       <p>Mains isn&apos;t affiliated with or endorsed by Sony, Microsoft, Valve, Epic, EA, Riot or FACEIT.</p>
 
