@@ -1,3 +1,4 @@
+import { useId } from "react";
 // Simple line icons for the phone tab bar (drawn here, no icon library needed).
 
 const base = { width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -18,10 +19,19 @@ export const ReplayIcon = () => (<svg {...small} width={14} height={14} role="im
 export const ReviewIcon = () => (<svg {...small} width={14} height={14} role="img" aria-label="Has a review"><path d="M4 6h16M4 12h16M4 18h10" /></svg>);
 export const DotsIcon = () => (<svg {...small} width={20} height={20} aria-hidden="true" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>);
 
-/** The logo: four slots for your four mains. */
-export const Mark = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true">
-    <rect x="0" y="0" width="6" height="20" rx="1.2" fill="var(--accent)" />
-    {[8, 16, 24].map((x) => <rect key={x} x={x} y="0" width="6" height="20" rx="1.2" fill="currentColor" />)}
-  </svg>
-);
+/** The logo: an M shaped like a game controller. The D-pad and the ring around the stick are see-through.
+    Colours are --mark and --mark-stick in globals.css; app/icon.svg and app/apple-icon.png are the same drawing. */
+export const Mark = () => {
+  const id = useId();
+  return (
+    <svg viewBox="158 318 764 484" aria-hidden="true">
+      <mask id={id} maskUnits="userSpaceOnUse" x="158" y="318" width="764" height="484">
+        <rect x="158" y="318" width="764" height="484" fill="#fff" />
+        <path d="M350 415 h48 v46 h46 v48 h-46 v46 h-48 v-46 h-46 v-48 h46 Z" fill="#000" stroke="#000" strokeWidth="10" strokeLinejoin="round" />
+        <circle cx="706" cy="485" r="80" fill="#000" />
+      </mask>
+      <path mask={`url(#${id})`} d="M300 350 L420 350 L540 480 L660 350 L780 350 L890 770 L770 770 L690 610 L540 750 L390 610 L310 770 L190 770 Z" fill="var(--mark)" stroke="var(--mark)" strokeWidth="64" strokeLinejoin="round" />
+      <circle cx="706" cy="485" r="48" fill="var(--mark-stick)" />
+    </svg>
+  );
+};

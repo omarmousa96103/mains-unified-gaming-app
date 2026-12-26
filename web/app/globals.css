@@ -165,7 +165,9 @@ textarea.input { padding: 10px 12px; min-height: 84px; resize: vertical; }
 .topbar .in { max-width: 920px; margin: 0 auto; height: 52px; padding: 0 14px; display: flex; align-items: center; gap: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 25px; line-height: 1; color: var(--text); }
 .brand:hover { text-decoration: none; }
-.brand svg { height: 19px; width: auto; }
+.brand svg { --mark: var(--accent); --mark-stick: var(--accent); height: 22px; width: auto; }
+/* Yellow is too faint on white, so there the controller is dark and only the stick is yellow. */
+[data-theme="light"][data-skin="default"] .brand svg { --mark: var(--text); }
 .links { display: flex; gap: 20px; flex: 1; font-weight: 500; }
 .links a { color: var(--muted); }
 .links a:hover { color: var(--text); text-decoration: none; }
