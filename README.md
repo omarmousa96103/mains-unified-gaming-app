@@ -16,6 +16,8 @@ powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1   # once
 powershell -ExecutionPolicy Bypass -File .\start-windows.ps1   # every time
 ```
 
+In VS Code: open this folder and press **Ctrl+Shift+B** to start everything in its terminal.
+
 The steps by hand:
 
 You need these installed:

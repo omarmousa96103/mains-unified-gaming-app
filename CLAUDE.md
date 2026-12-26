@@ -8,7 +8,7 @@ A social network for gamers: Top 4 games ("your mains"), a community per game wi
 - `deploy/`: how to put the beta online. `README.md`: endpoints and settings.
 
 ## Commands
-- Windows: `setup-windows.ps1` once, then `start-windows.ps1`. In PowerShell use `npm.cmd`, not `npm`.
+- Windows: `setup-windows.ps1` once, then `start-windows.ps1`, or Ctrl+Shift+B in VS Code ("Start Mains" in `.vscode/tasks.json`). In PowerShell use `npm.cmd`, not `npm`.
 - API: `cargo run`, `cargo test` (needs the database running, ffmpeg, and `DATABASE_URL=postgres://mains:mains@localhost:5432/mains`).
 - Admin tools, from `backend/`: `cargo run -- make-admin <username>`, `cargo run -- grant-premium <username> [days]`, `cargo run -- sync-games`.
 - Website: `npm run dev`, `npm run typecheck`, `npm run build`.

@@ -10,7 +10,9 @@ web/out/
 # OS / editor
 .DS_Store
 .idea/
-.vscode/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
 web/.env.local
 web/next-env.d.ts
 web/*.tsbuildinfo
