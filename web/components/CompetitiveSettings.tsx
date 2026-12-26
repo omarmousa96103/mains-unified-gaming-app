@@ -10,7 +10,7 @@ import { useAuth } from "@/lib/auth";
 export const GAMES: { id: "cs2" | "fortnite" | "apex"; name: string; hint: string }[] = [
   { id: "cs2", name: "CS2 (FACEIT)", hint: "Your FACEIT nickname. Verified through your linked Steam account." },
   { id: "fortnite", name: "Fortnite", hint: "In Fortnite, turn on Settings, Account and Privacy, Public Game Stats first." },
-  { id: "apex", name: "Apex Legends", hint: "Your in-game name and platform." },
+  { id: "apex", name: "Apex Legends", hint: "Your in-game name and platform. On Steam, use your EA name, not your Steam name. Switch isn't supported." },
 ];
 
 export default function CompetitiveSettings() {
@@ -105,7 +105,6 @@ export default function CompetitiveSettings() {
                   <option value="pc">PC</option>
                   <option value="psn">PlayStation</option>
                   <option value="xbox">Xbox</option>
-                  <option value="switch">Switch</option>
                 </select>
               </label>
             )}

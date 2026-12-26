@@ -96,17 +96,18 @@ pub async fn fetch(config: &Config, game: &str, handle: &str, platform: Option<&
             let plat = match platform.unwrap_or("pc") {
                 "psn" => "PS4",
                 "xbox" => "X1",
-                "switch" => "SWITCH",
                 _ => "PC",
             };
-            let v: Value = c
-                .get(format!("https://api.mozambiquehe.re/bridge?auth={key}&player={}&platform={plat}", enc(handle)))
+            let res = c
+                .get(format!("https://api.apexlegendsstatus.com/bridge?player={}&platform={plat}", enc(handle)))
+                .header("Authorization", key)
                 .send()
-                .await
-                .map_err(reqwest::Error::without_url)?
-                .json()
-                .await
-                .map_err(reqwest::Error::without_url)?;
+                .await?;
+            if res.status() == 404 {
+                return Ok(None);
+            }
+            // 403 = they don't accept the key: new ones need a Discord account connected first.
+            let v: Value = res.error_for_status()?.json().await?;
             if v.get("Error").is_some() || v.pointer("/global/name").is_none() {
                 return Ok(None);
             }

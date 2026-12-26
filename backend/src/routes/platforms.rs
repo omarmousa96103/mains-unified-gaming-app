@@ -202,7 +202,7 @@ pub async fn verify_code(State(state): State<AppState>, user: CurrentUser, Path(
 pub struct CompetitiveBody {
     pub game: String,
     pub handle: String,
-    /// Apex: pc | psn | xbox | switch. Fortnite: psn | xbox when the name is a console name, otherwise Epic
+    /// Apex: pc | psn | xbox (their API can't find Switch players by name). Fortnite: psn | xbox when the name is a console name, otherwise Epic
     pub platform: Option<String>,
 }
 
@@ -232,7 +232,10 @@ pub async fn add_competitive(State(state): State<AppState>, user: CurrentUser, J
         .await?;
     let fetched = competitive::fetch(&state.config, &b.game, handle, b.platform.as_deref(), steam.as_ref().map(|s| s.0.as_str()))
         .await
-        .map_err(|e| if e.to_string() == "not configured" { AppError::bad("NOT_CONFIGURED", "Stats for this game aren't switched on yet") } else { AppError::Internal(e) })?
+        .map_err(|e| if e.to_string() == "not configured" { AppError::bad("NOT_CONFIGURED", "Stats for this game aren't switched on yet") } else {
+            tracing::warn!("{} stats lookup failed: {e:#}", b.game);
+            AppError::bad("STATS_UNREACHABLE", "The stats service for this game isn't answering. Try again in a few minutes.")
+        })?
         .ok_or(AppError::bad("PLAYER_NOT_FOUND", "We couldn't find that player, or their stats are private"))?;
     if b.game == "cs2" && !fetched.verified {
         return Err(AppError::bad(
