@@ -110,6 +110,22 @@ export type GamePlayers = {
   shown: number;
 };
 
+export type Head2HeadRound = {
+  key: "hours" | "month_hours" | "trophies" | "progress" | "games" | "finished" | "reviews" | "times_finished";
+  /** null: no linked account, so we don't know. */
+  mine: number | null;
+  theirs: number | null;
+  winner: "me" | "them" | "tie" | null;
+};
+export type Head2Head = {
+  me: { username: string; display_name: string; avatar_url: string | null };
+  them: { username: string; display_name: string; avatar_url: string | null };
+  game: { slug: string; title: string; cover_url: string | null } | null;
+  rounds: Head2HeadRound[];
+  score: { me: number; them: number };
+  shared: { slug: string; title: string; cover_url: string | null; my_minutes: number | null; their_minutes: number | null }[];
+};
+
 export type GameList = {
   id: string;
   author: Author;

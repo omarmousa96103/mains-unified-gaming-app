@@ -455,3 +455,26 @@ html[data-font="xlarge"] body { zoom: 1.25; }
 }
 .icon-btn:is(button) { background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
 .icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* ---------- Head 2 Head ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.h2h { text-align: center; }
+.h2h-title { font-size: 34px; }
+.h2h-game { justify-content: center; margin-top: 10px; }
+.h2h-top { position: relative; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-top: 16px; padding: 18px 8px 14px; border-radius: 8px; overflow: hidden; color: #fff6e5; background: linear-gradient(98deg, var(--accent) 50%, #1f5c63 50.3%); }
+.h2h-top > div, .h2h-top > a { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; line-height: 1.2; }
+.h2h-top > div, .h2h-score span:first-child { color: var(--accent-ink); }
+.h2h-top > a { color: #fff6e5; }
+.h2h-top strong { max-width: 100%; overflow-wrap: anywhere; }
+.h2h-score { display: grid; grid-template-columns: 56px 56px; font-size: 62px; line-height: 1; }
+.h2h-result { margin: 14px 0 4px; font-weight: 600; }
+.h2h-rounds { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.h2h-rounds td, .h2h-rounds tbody th { padding: 11px 4px; border-bottom: 1px solid var(--border); }
+.h2h-rounds tbody th { width: 40%; color: var(--muted); font-size: 15px; font-weight: 500; }
+.h2h-rounds td { color: var(--muted); font-size: 25px; text-align: center; }
+.h2h-rounds td.won { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.h2h-note { padding-top: 12px; }
+.h2h-games { margin-top: 18px; border-top: 0; text-align: left; }
+.h2h-all { margin-top: 18px; }
+.member-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.member-row .dm-item { flex: 1; min-width: 0; border-bottom: 0; }

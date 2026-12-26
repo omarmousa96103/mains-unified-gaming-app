@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import GameSubpage from "@/components/GameSubpage";
 import { Avatar } from "@/components/PostCard";
+import { useAuth } from "@/lib/auth";
 import { Stars } from "@/components/Stars";
 import { api, duration, type GamePlayers } from "@/lib/api";
 
@@ -14,11 +15,13 @@ export default function MembersPage() {
 }
 
 function Members({ slug }: { slug: string }) {
+  const { me } = useAuth();
   const [data, setData] = useState<GamePlayers | null>(null);
   useEffect(() => {
     api<GamePlayers>(`/games/${slug}/players`).then(setData).catch(() => setData({ items: [], total: 0, shown: 0 }));
   }, [slug]);
   if (!data) return <p className="muted">Loading…</p>;
+  const played = data.items.some((p) => p.username === me?.username);
   const hidden = data.total - data.shown;
   async function more() {
     if (!data) return;
@@ -31,7 +34,8 @@ function Members({ slug }: { slug: string }) {
         {data.total === 0 ? "Nobody has logged it yet." : `${data.total.toLocaleString()} ${data.total === 1 ? "person has" : "people have"} played it`}
       </p>
       {data.items.map((p) => (
-        <Link key={p.username} href={`/u/${p.username}`} className="dm-item">
+        <div key={p.username} className="member-row">
+        <Link href={`/u/${p.username}`} className="dm-item">
           <Avatar name={p.display_name} url={p.avatar_url} size={36} />
           <span className="txt">
             <strong>{p.display_name}</strong>
@@ -39,6 +43,12 @@ function Members({ slug }: { slug: string }) {
           </span>
           <Stars rating={p.rating} size={15} />
         </Link>
+          {played && p.username !== me?.username && (
+            <Link href={`/u/${p.username}/head-2-head/${slug}`} className="btn" aria-label={`Head 2 Head with ${p.display_name}`}>
+              H2H
+            </Link>
+          )}
+        </div>
       ))}
       {data.items.length < data.shown && (
         <button className="btn" style={{ margin: "14px auto", display: "flex" }} onClick={more}>Show more</button>

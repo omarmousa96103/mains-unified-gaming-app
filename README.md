@@ -107,6 +107,7 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Discover | `GET /users/search?q=`, `GET /communities/popular`, `GET /activity` |
 | Game logs & reviews | `POST /games/{slug}/logs`, `GET /games/{slug}/reviews`, `PATCH/DELETE /logs/{id}`, `POST/DELETE /logs/{id}/like`, `GET /users/{username}/logs` |
 | PlayStation / Xbox | `GET /links/available`, `POST /links/psn/signin`, `POST /links/{psn\|xbox}/code`, `POST /links/{psn\|xbox}/verify` |
+| Head 2 Head | `GET /users/{username}/head-2-head`, `GET /users/{username}/head-2-head/{slug}` (a game both played) |
 | Competitive | `POST /me/competitive`, `DELETE /me/competitive/{game}`, `GET /users/{username}/competitive` |
 | Ladders | `GET /ladders/{slug}?platform=&period=month\|all&metric=hours\|trophies` |
 

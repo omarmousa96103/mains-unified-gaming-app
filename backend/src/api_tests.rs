@@ -756,3 +756,63 @@ async fn pictures_and_clips(db: PgPool) {
     let p = app.ok(&sam, "POST", "/posts", json!({"body":"clip","media_ids":[clip["id"]]})).await;
     assert!(p["media"][0].as_str().unwrap().ends_with(".mp4"));
 }
+
+// ---------- Head 2 Head ----------
+
+#[sqlx::test]
+async fn head_2_head_compares_real_numbers(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai) = (app.player("sam").await, app.player("kai").await);
+    app.friends(&sam, &kai).await;
+    let (a, b) = (link(&app, &sam, "1").await, link(&app, &kai, "2").await);
+    sync(&app, a, None, 6000, 21).await;
+    sync(&app, b, None, 3000, 30).await;
+    sync(&app, b, Some(60), 3050, 30).await;
+    app.ok(&sam, "POST", "/games/elden-ring/logs", json!({"playthrough": "first", "rating": 9, "review": "Great"})).await;
+    app.ok(&sam, "POST", "/games/minecraft/logs", json!({"playthrough": "first"})).await;
+
+    let v = app.get(&sam, "/users/kai/head-2-head").await;
+    let row = |v: &Value, key: &str| { let r = v["rounds"].as_array().unwrap().iter().find(|r| r["key"] == key).unwrap().clone(); (r["mine"].clone(), r["theirs"].clone(), r["winner"].clone()) };
+    assert_eq!(row(&v, "hours"), (json!(6000), json!(3050), json!("me")));
+    assert_eq!(row(&v, "month_hours"), (json!(0), json!(50), json!("them")));
+    assert_eq!(row(&v, "trophies"), (json!(21), json!(30), json!("them")));
+    assert_eq!(row(&v, "games"), (json!(2), json!(1), json!("me")));
+    assert_eq!(row(&v, "finished"), (json!(2), json!(0), json!("me")));
+    assert_eq!(row(&v, "reviews"), (json!(1), json!(0), json!("me")));
+    assert_eq!(v["score"], json!({"me": 4, "them": 2}));
+    assert_eq!(v["shared"].as_array().unwrap().len(), 1, "only games both played");
+    assert_eq!(v["shared"][0]["slug"], "elden-ring");
+    assert_eq!(app.get(&kai, "/users/sam/head-2-head").await["score"], json!({"me": 2, "them": 4}), "the other side sees the mirror image");
+
+    let g = app.get(&sam, "/users/kai/head-2-head/elden-ring").await;
+    assert_eq!(row(&g, "progress"), (json!(50), json!(71), json!("them")));
+    assert_eq!(row(&g, "times_finished"), (json!(1), json!(0), json!("me")));
+    assert_eq!(app.no(&sam, "GET", "/users/kai/head-2-head/minecraft", Value::Null).await, "HEAD2HEAD_NOT_SHARED");
+    assert_eq!(app.no(&sam, "GET", "/users/sam/head-2-head", Value::Null).await, "HEAD2HEAD_SELF");
+}
+
+#[sqlx::test]
+async fn head_2_head_respects_privacy(db: PgPool) {
+    let app = App::new(db).await;
+    let (sam, kai) = (app.player("sam").await, app.player("kai").await);
+    let kid = app.player_born("kid", "2012-01-01").await;
+    let path = |who: &str| format!("/users/{who}/head-2-head");
+    assert_eq!(app.call(None, "GET", &path("kai"), Value::Null).await.0, StatusCode::UNAUTHORIZED);
+
+    app.ok(&kai, "PATCH", "/me", json!({"activity_visibility": "nobody"})).await;
+    app.friends(&sam, &kai).await;
+    let hidden = app.call(Some(&sam), "GET", &path("kai"), Value::Null).await;
+    app.ok(&sam, "POST", "/users/kid/follow", Value::Null).await;
+    assert_eq!(app.call(Some(&sam), "GET", &path("kid"), Value::Null).await, hidden, "a minor is refused in exactly the same words");
+    app.ok(&kid, "POST", "/users/sam/follow", Value::Null).await;
+    let v = app.get(&sam, &path("kid")).await;
+    assert_eq!(v["rounds"][0]["mine"], Value::Null, "no linked account means unknown, not zero");
+    assert_eq!(v["rounds"][0]["winner"], Value::Null);
+    assert!(!v.to_string().contains("under_18") && !v.to_string().contains("birth"));
+
+    app.ok(&kai, "PATCH", "/me", json!({"activity_visibility": "everyone"})).await;
+    app.get(&sam, &path("kai")).await;
+    app.ok(&kai, "POST", "/users/sam/block", Value::Null).await;
+    assert_eq!(app.no(&sam, "GET", &path("kai"), Value::Null).await, "NOT_FOUND");
+    assert_eq!(app.no(&kai, "GET", &path("sam"), Value::Null).await, "HEAD2HEAD_PRIVATE");
+}

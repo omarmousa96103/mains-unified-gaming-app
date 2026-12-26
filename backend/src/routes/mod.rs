@@ -8,6 +8,7 @@ mod communities;
 mod email_auth;
 pub use email_auth::send_verification;
 mod games;
+mod head2head;
 pub mod ladders;
 mod links;
 mod lists;
@@ -103,6 +104,8 @@ pub fn router(state: AppState) -> Router {
         .route("/me/competitive", post(platforms::add_competitive))
         .route("/me/competitive/{game}", axum::routing::delete(platforms::remove_competitive))
         .route("/users/{username}/competitive", get(platforms::user_competitive))
+        .route("/users/{username}/head-2-head", get(head2head::overall))
+        .route("/users/{username}/head-2-head/{slug}", get(head2head::on_game))
         .route("/links/steam/start", get(links::steam_start))
         .route("/links/steam/callback", get(links::steam_callback))
         // Notifications and direct messages

@@ -30,6 +30,7 @@ A social network for gamers: Top 4 games ("your mains"), a community per game wi
 - Game logs work like Letterboxd: first time or replay, half-star rating, review, spoilers hidden until tapped.
 - A game's page never shows reviews right away: three boxes (Reviews, Members, Lists) open their own pages; then Cast, Crew, Details, Genres; then the community (Posts, Chat, Ladder). Voice cast comes from Wikidata, crew and details from RAWG.
 - Members counts everyone who played, but names only people whose activity the viewer may see. Lists are public unless private.
+- Head 2 Head (`backend/src/routes/head2head.rs`, `web/components/Head2Head.tsx`): you against another player, overall or on one game you both played. Only with players whose activity you may see; the refusal never says why. Missing hours are unknown, not zero, and don't score.
 - Pressing someone in live chat opens a Discord-style profile (`web/components/ProfileSheet.tsx`). Pickable roles are listed in `backend/src/routes/roles.rs`.
 
 ## Design

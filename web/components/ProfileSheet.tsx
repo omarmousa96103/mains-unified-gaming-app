@@ -192,6 +192,9 @@ function Sheet({ username, community, onClose, onBlocked }: { username: string; 
                 <Link className="btn" href={`/messages?to=${p.username}`} aria-label="Message">
                   <MessagesIcon />
                 </Link>
+                <Link className="btn" href={`/u/${p.username}/head-2-head`}>
+                  Head 2 Head
+                </Link>
               </>
             )
           )}

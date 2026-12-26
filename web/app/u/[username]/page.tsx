@@ -144,7 +144,7 @@ function ProfileView() {
             </div>
           )}
           {!profile.is_self && !profile.blocked_by_me && (
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8, justifyContent: "center" }}>
               <button
                 className={profile.is_following ? "btn" : "btn btn-primary"}
                 onClick={toggleFollow}
@@ -156,6 +156,11 @@ function ProfileView() {
               <Link className="btn" href={`/messages?to=${profile.username}`}>
                 Message
               </Link>
+              {me && (
+                <Link className="btn" href={`/u/${profile.username}/head-2-head`}>
+                  Head 2 Head
+                </Link>
+              )}
               {me && (
                 <MoreMenu>
                   <button className="link-btn" onClick={() => setBlocked(true)}>
