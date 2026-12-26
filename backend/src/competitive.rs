@@ -27,6 +27,16 @@ pub fn enc(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// Players are found by their Epic name, or by the PlayStation or Xbox name they play with.
+fn fortnite_url(name: &str, platform: Option<&str>) -> String {
+    let account = match platform {
+        Some("psn") => "psn",
+        Some("xbox") => "xbl",
+        _ => "epic",
+    };
+    format!("https://fortnite-api.com/v2/stats/br/v2?name={}&accountType={account}", enc(name))
+}
+
 /// Looks the player up and returns their headline stats. `steam_id`: their linked Steam account, if any.
 pub async fn fetch(config: &Config, game: &str, handle: &str, platform: Option<&str>, steam_id: Option<&str>) -> anyhow::Result<Option<Fetched>> {
     let c = http();
@@ -64,17 +74,21 @@ pub async fn fetch(config: &Config, game: &str, handle: &str, platform: Option<&
         }
         "fortnite" => {
             let key = config.fortnite_api_key.as_deref().ok_or_else(|| anyhow::anyhow!("not configured"))?;
-            let res = c.get(format!("https://fortnite-api.com/v2/stats/br/v2?name={}", enc(handle))).header("Authorization", key).send().await?;
-            if res.status() == 404 || res.status() == 403 {
-                return Ok(None); // 403 = the player's stats are private
+            let res = c.get(fortnite_url(handle, platform)).header("Authorization", key).send().await?;
+            if [400, 403, 404].contains(&res.status().as_u16()) {
+                return Ok(None); // 400 = not a possible name, 403 = the player's stats are private
             }
             let v: Value = res.error_for_status()?.json().await?;
             let o = v.pointer("/data/stats/all/overall").cloned().unwrap_or(Value::Null);
             Ok(Some(Fetched {
                 external_id: v.pointer("/data/account/id").and_then(|x| x.as_str()).map(String::from),
-                handle: v.pointer("/data/account/name").and_then(|x| x.as_str()).unwrap_or(handle).to_string(),
+                // Console names stay as typed: the answer may hold the Epic name, which a later console lookup wouldn't find.
+                handle: match platform {
+                    Some("psn" | "xbox") => handle.to_string(),
+                    _ => v.pointer("/data/account/name").and_then(|x| x.as_str()).unwrap_or(handle).to_string(),
+                },
                 verified: false,
-                stats: json!({ "wins": o["wins"], "kd": o["kd"], "matches": o["matches"], "win_rate": o["winRate"], "kills": o["kills"] }),
+                stats: json!({ "platform": match platform { Some("psn") => "PS4", Some("xbox") => "X1", _ => "PC" }, "wins": o["wins"], "kd": o["kd"], "matches": o["matches"], "win_rate": o["winRate"], "kills": o["kills"] }),
             }))
         }
         "apex" => {
@@ -153,5 +167,17 @@ pub async fn refresh_loop(db: PgPool, config: std::sync::Arc<Config>) {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
         tokio::time::sleep(Duration::from_secs(900)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fortnite_names_are_looked_up_where_they_belong() {
+        assert!(fortnite_url("Kai & Co", Some("psn")).ends_with("?name=Kai%20%26%20Co&accountType=psn"));
+        assert!(fortnite_url("kai", Some("xbox")).ends_with("accountType=xbl"));
+        assert!(fortnite_url("kai", None).ends_with("accountType=epic"));
     }
 }

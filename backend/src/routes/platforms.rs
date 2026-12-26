@@ -202,7 +202,7 @@ pub async fn verify_code(State(state): State<AppState>, user: CurrentUser, Path(
 pub struct CompetitiveBody {
     pub game: String,
     pub handle: String,
-    /// Apex only: pc | psn | xbox | switch
+    /// Apex: pc | psn | xbox | switch. Fortnite: psn | xbox when the name is a console name, otherwise Epic
     pub platform: Option<String>,
 }
 
