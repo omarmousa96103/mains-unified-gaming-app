@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
+import CantMessage from "@/components/CantMessage";
 import { Avatar } from "@/components/PostCard";
 import { api, ApiError, isVideo, timeAgo, type Author, type Conversation, type DirectMessage } from "@/lib/api";
 import { useUnread } from "@/lib/unread";
@@ -21,6 +22,9 @@ function Messages() {
   const [msgs, setMsgs] = useState<DirectMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Username of a player whose settings don't let you message them.
+  const [locked, setLocked] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
 
   const loadList = useCallback(() => api<Conversation[]>("/conversations").then(setList).catch(() => {}), []);
@@ -34,13 +38,18 @@ function Messages() {
   useEffect(() => {
     if (!to) return;
     setError(null);
+    setLocked(null);
     api<{ id: string; with: Author }>("/conversations", { method: "POST", body: { username: to } })
       .then((c) => setOpen((prev) => (prev?.id === c.id ? prev : c)))
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Couldn't open this conversation"));
-  }, [to]);
+      .catch((e) => {
+        if (e instanceof ApiError && e.code === "CANT_MESSAGE") setLocked(to);
+        else setError(e instanceof ApiError ? e.message : "Couldn't open this conversation");
+      });
+  }, [to, attempt]);
   useEffect(() => {
     if (to) return;
     setError(null);
+    setLocked(null);
     if (!cid) {
       setOpen(null);
     } else if (list) {
@@ -98,16 +107,17 @@ function Messages() {
       loadList();
     } catch (err) {
       setDraft(body);
-      setError(err instanceof ApiError ? err.message : "Couldn't send");
+      if (err instanceof ApiError && err.code === "CANT_MESSAGE") setLocked(open.with.username);
+      else setError(err instanceof ApiError ? err.message : "Couldn't send");
     }
   }
 
   return (
     <div>
-      <h1 className={open || error ? "hide-open" : undefined} style={{ marginBottom: 6 }}>
+      <h1 className={open || error || locked ? "hide-open" : undefined} style={{ marginBottom: 6 }}>
         Messages
       </h1>
-      <div className={open || error ? "dm open" : "dm"}>
+      <div className={open || error || locked ? "dm open" : "dm"}>
         <div className="dm-list">
           {list === null ? (
             <p className="muted">Loading…</p>
@@ -131,7 +141,15 @@ function Messages() {
         </div>
 
         <div className="dm-thread">
-          {error ? (
+          {locked ? (
+            <CantMessage
+              username={locked}
+              onRetry={() => {
+                if (to) setAttempt((n) => n + 1);
+                else setLocked(null);
+              }}
+            />
+          ) : error ? (
             <p>
               <span className="error">{error}.</span> <Link href="/messages">Back to messages</Link>
             </p>
