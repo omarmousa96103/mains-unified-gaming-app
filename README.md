@@ -85,7 +85,8 @@ curl -b jar -X PUT -H 'Content-Type: application/json' \
 | Area | Endpoints |
 |---|---|
 | Accounts | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /me` |
-| Games | `GET /games/search?q=`, `GET /games/{slug}` |
+| Games | `GET /games/search?q=`, `GET /games/{slug}` (`filling: true` = details still on their way, ask again with `?check=true`) |
+| Suggestions | `GET /me/suggestions` |
 | Top 4 | `GET /me/top4`, `PUT /me/top4` (joins communities automatically) |
 | Profiles | `GET /users/{username}`, `PATCH /me`, `POST /me/onboarding/complete` |
 | Follows | `POST/DELETE /users/{username}/follow`, `GET /users/{username}/followers`, `/following` |

@@ -26,13 +26,21 @@ type Ctx = {
 };
 const ThemeContext = createContext<Ctx | null>(null);
 
+/** Colours the phone's status bar (and an installed app's title bar) like the page. */
+function paintBar() {
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (bar) bar.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+}
+
 function apply(theme: ThemeChoice) {
   const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  paintBar();
 }
 
 function applySkin(skin: Skin) {
   document.documentElement.dataset.skin = skin;
+  paintBar();
 }
 
 function applyFont(f: FontSize) {

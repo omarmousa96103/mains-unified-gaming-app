@@ -31,6 +31,9 @@ A social network for gamers: Top 4 games ("your mains"), a community per game wi
 - A game's page never shows reviews right away: three boxes (Reviews, Members, Lists) open their own pages; then Cast, Crew, Details, Genres; then the community (Posts, Chat, Ladder). Voice cast comes from Wikidata, crew and details from RAWG.
 - Members counts everyone who played, but names only people whose activity the viewer may see. Lists are public unless private.
 - Head 2 Head (`backend/src/routes/head2head.rs`, `web/components/Head2Head.tsx`): you against another player, overall or on one game you both played. Only with players whose activity you may see; the refusal never says why. Missing hours are unknown, not zero, and don't score.
+- An empty feed suggests communities to join and players to follow (`backend/src/routes/suggestions.rs`). Players under 18 are never suggested, and get no suggested players themselves.
+- The first time anyone opens a game, the page shows right away and its description, crew and cast follow (`filling` in `routes/games.rs`). Never make a page wait for RAWG or Wikidata.
+- The site is installable (`web/app/manifest.ts`, Settings > Install Mains). The address is mainsgg.com, with the API on api.mainsgg.com.
 - Pressing someone in live chat opens a Discord-style profile (`web/components/ProfileSheet.tsx`). Pickable roles are listed in `backend/src/routes/roles.rs`.
 
 ## Design

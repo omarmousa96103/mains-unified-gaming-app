@@ -13,9 +13,9 @@ Cost: $0 (plus a domain, ~$10–30/year, strongly recommended — see "Why a dom
 ## Why a domain
 
 The login cookie is only sent reliably when the website and the API share a domain
-(`mains.gg` and `api.mains.gg`). With a free `*.vercel.app` website and an API on another
+(`mainsgg.com` and `api.mainsgg.com`). With a free `*.vercel.app` website and an API on another
 address, Safari and some other browsers block the cookie and people get logged out.
-So: buy the domain first, then point `mains.gg` at Vercel and `api.mains.gg` at the VM.
+So: buy the domain first, then point `mainsgg.com` at Vercel and `api.mainsgg.com` at the VM.
 (If you must test without a domain, set `COOKIE_SAME_SITE=none` — it works in Chrome only.)
 
 ## 1. Database (Neon)
@@ -47,14 +47,14 @@ So: buy the domain first, then point `mains.gg` at Vercel and `api.mains.gg` at 
    sudo netfilter-persistent save
    ```
 4. At your domain registrar, add an `A` record: `api` → the VM's public IP.
-5. Check: `https://api.mains.gg/api/v1/health` → `{"status":"ok"}`
+5. Check: `https://api.mainsgg.com/api/v1/health` → `{"status":"ok"}`
 
 `/opt/mains/.env` for production:
 ```
 DATABASE_URL=postgres://...neon.tech/neondb?sslmode=require
 BIND_ADDR=127.0.0.1:8080
-WEB_ORIGIN=https://mains.gg
-PUBLIC_API_URL=https://api.mains.gg
+WEB_ORIGIN=https://mainsgg.com
+PUBLIC_API_URL=https://api.mainsgg.com
 COOKIE_SECURE=true
 TRUST_PROXY=true        # the API sits behind Caddy; needed for the sign-in limits
 TOKEN_ENCRYPTION_KEY=   # openssl rand -hex 32 — back it up somewhere safe, never change it
@@ -67,14 +67,14 @@ To update later: `git pull && cargo build --release && sudo cp target/release/ma
 
 1. vercel.com → Add New Project → import the GitHub repo.
 2. **Root Directory:** `web`. Framework: Next.js (detected).
-3. Environment variable: `NEXT_PUBLIC_API_URL` = `https://api.mains.gg/api/v1`
-4. Deploy, then Settings → Domains → add `mains.gg` and follow the DNS instructions.
+3. Environment variable: `NEXT_PUBLIC_API_URL` = `https://api.mainsgg.com/api/v1`
+4. Deploy, then Settings → Domains → add `mainsgg.com` and follow the DNS instructions.
 
 ## 4. After it's live
 
 - Sign up on the site, then on the VM: `cd ~/mains-unified-gaming-app/backend && sudo -u mains /opt/mains/mains-api make-admin <you>`
   (run it with the same .env: `sudo -u mains env $(cat /opt/mains/.env | xargs) /opt/mains/mains-api make-admin <you>`)
 - Give testers Premium: same way with `grant-premium <username> 30`.
-- Steam: change the Steam API key's domain from `localhost` to `mains.gg`.
+- Steam: change the Steam API key's domain from `localhost` to `mainsgg.com`.
 - Backups: Neon keeps 24 hours of history on the free plan; also run a weekly
   `pg_dump "$DATABASE_URL" > backup.sql` from your computer.

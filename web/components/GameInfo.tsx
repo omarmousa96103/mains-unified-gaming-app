@@ -33,8 +33,9 @@ function People({ people, empty }: { people: Person[]; empty: string }) {
 }
 
 export default function GameInfo({ game }: { game: GamePage }) {
-  // Open on Cast when we have it; an empty first tab helps nobody.
-  const [tab, setTab] = useState<Tab>(game.cast.length ? "Cast" : game.crew.length ? "Crew" : "Details");
+  // Open on Cast when we have it; an empty first tab helps nobody. Your own pick always stays.
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab = picked ?? (game.cast.length ? "Cast" : game.crew.length ? "Crew" : "Details");
   const facts: [string, React.ReactNode][] = [
     ["Developer", game.developers.join(", ")],
     ["Publisher", game.publishers.join(", ")],
@@ -62,11 +63,11 @@ export default function GameInfo({ game }: { game: GamePage }) {
         ))}
       </div>
       <div key={tab} className="panel" style={{ paddingBottom: 18 }}>
-        {tab === "Cast" && <People people={game.cast} empty="No voice cast listed for this game." />}
-        {tab === "Crew" && <People people={game.crew} empty="No crew listed for this game." />}
+        {tab === "Cast" && <People people={game.cast} empty={game.filling ? "Looking up the cast…" : "No voice cast listed for this game."} />}
+        {tab === "Crew" && <People people={game.crew} empty={game.filling ? "Looking up the crew…" : "No crew listed for this game."} />}
         {tab === "Details" &&
           (known.length === 0 ? (
-            <p className="muted" style={{ paddingTop: 12 }}>No details yet.</p>
+            <p className="muted" style={{ paddingTop: 12 }}>{game.filling ? "Looking up the details…" : "No details yet."}</p>
           ) : (
             <dl className="credits">
               {known.map(([k, v]) => (

@@ -74,6 +74,8 @@ pub struct GamePage {
     pub game: GameSummary,
     #[serde(flatten)]
     pub details: GameDetails,
+    /// The description, crew or cast is still on its way: ask again with `?check=true`.
+    pub filling: bool,
     pub community_id: Option<Uuid>,
     pub member_count: i32,
     /// Is the signed-in player a member? (false for visitors)
@@ -113,10 +115,73 @@ pub async fn search(
     Ok(Json(games))
 }
 
+#[derive(Deserialize)]
+pub struct GameParams {
+    /// Only look whether the details have arrived; never start fetching them again.
+    #[serde(default)]
+    check: bool,
+}
+
+/// Fetches the description, crew and cast the first time a game is opened, in the background.
+/// Nobody waits for it: the page shows what we have, and asks again while this returns true.
+async fn fill_in(state: &AppState, id: Uuid, start: bool) -> Result<bool, sqlx::Error> {
+    if state.filling.lock().unwrap().contains(&id) {
+        return Ok(true);
+    }
+    if !start {
+        return Ok(false);
+    }
+    let (rawg_key, wikidata) = (state.config.rawg_api_key.clone(), state.config.wikidata_url.clone());
+    let missing: bool = sqlx::query_scalar(
+        "SELECT ($2 AND rawg_id IS NOT NULL AND rawg_details_at IS NULL)
+             OR ($3 AND (cast_at IS NULL OR cast_at < now() - interval '30 days')) FROM games WHERE id = $1",
+    )
+    .bind(id)
+    .bind(rawg_key.is_some())
+    .bind(wikidata.is_some())
+    .fetch_one(&state.db)
+    .await?;
+    if !missing {
+        return Ok(false);
+    }
+    // False when another visitor got here first: their fetch is ours too.
+    if !state.filling.lock().unwrap().insert(id) {
+        return Ok(true);
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        let _done = Filling(state.clone(), id);
+        let about = async {
+            let Some(key) = rawg_key else { return };
+            let rawg = crate::rawg::Rawg::new(state.db.clone(), key, state.config.rawg_api_url.clone());
+            if let Err(e) = rawg.fill_details(id).await {
+                tracing::warn!("RAWG details failed: {e:#}");
+            }
+        };
+        let cast = async {
+            let Some(url) = wikidata else { return };
+            if let Err(e) = crate::wikidata::fill_cast(&state.db, &url, id).await {
+                tracing::warn!("Wikidata cast failed: {e:#}");
+            }
+        };
+        tokio::join!(about, cast);
+    });
+    Ok(true)
+}
+
+/// Takes the game off the list when the work ends, also if it crashes.
+struct Filling(AppState, Uuid);
+impl Drop for Filling {
+    fn drop(&mut self) {
+        self.0.filling.lock().unwrap().remove(&self.1);
+    }
+}
+
 pub async fn get_game(
     State(state): State<AppState>,
     MaybeUser(viewer): MaybeUser,
     Path(slug): Path<String>,
+    Query(params): Query<GameParams>,
 ) -> AppResult<Json<GamePage>> {
     let sql = format!("SELECT {GAME_COLUMNS} FROM games g WHERE g.slug = $1");
     let game = sqlx::query_as::<_, GameSummary>(&sql)
@@ -125,29 +190,7 @@ pub async fn get_game(
         .await?
         .ok_or(AppError::NotFound("Game not found"))?;
 
-    // The first visitor waits a moment for the description, crew and cast; everyone after that gets our copy.
-    // Their own tasks, so they still finish if we stop waiting.
-    let id = game.id;
-    let about = tokio::spawn({
-        let state = state.clone();
-        async move {
-            let Some(key) = &state.config.rawg_api_key else { return };
-            let rawg = crate::rawg::Rawg::new(state.db.clone(), key.clone(), state.config.rawg_api_url.clone());
-            if let Err(e) = rawg.fill_details(id).await {
-                tracing::warn!("RAWG details failed: {e:#}");
-            }
-        }
-    });
-    let cast = tokio::spawn({
-        let state = state.clone();
-        async move {
-            let Some(url) = &state.config.wikidata_url else { return };
-            if let Err(e) = crate::wikidata::fill_cast(&state.db, url, id).await {
-                tracing::warn!("Wikidata cast failed: {e:#}");
-            }
-        }
-    });
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async { tokio::join!(about, cast) }).await;
+    let filling = fill_in(&state, game.id, !params.check).await?;
 
     let details = sqlx::query_as::<_, GameDetails>(
         "SELECT summary, storyline, genres, platform_names, release_date, user_rating, user_rating_count,
@@ -193,6 +236,7 @@ pub async fn get_game(
     .await?;
 
     Ok(Json(GamePage {
+        filling,
         counts,
         cast,
         crew,

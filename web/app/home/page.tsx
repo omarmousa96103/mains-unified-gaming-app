@@ -8,6 +8,7 @@ import DmStrip from "@/components/DmStrip";
 import AppShell from "@/components/AppShell";
 import GameTile from "@/components/GameTile";
 import PostCard from "@/components/PostCard";
+import Suggestions from "@/components/Suggestions";
 import { api, type MyCommunity, type Page, type Post, type TopGame } from "@/lib/api";
 
 type Filter = "all" | "friends" | "communities";
@@ -29,6 +30,7 @@ function Home() {
   const [filter, setFilter] = useState<Filter>("all");
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     api<TopGame[]>("/me/top4").then(setTop4);
@@ -41,7 +43,7 @@ function Home() {
       setPosts(p.items);
       setCursor(p.next_cursor);
     });
-  }, [filter]);
+  }, [filter, again]);
 
   async function more() {
     if (!cursor) return;
@@ -75,10 +77,7 @@ function Home() {
 
         {posts === null && <p className="card muted">Loading…</p>}
         {posts?.length === 0 && (
-          <p className="card muted">
-            Nothing here yet. <Link href="/communities">Join a community</Link> or <Link href="/search">find a friend</Link> to fill
-            your feed.
-          </p>
+          <Suggestions key={`${filter}${again}`} show={filter} onRefresh={() => setAgain(again + 1)} />
         )}
         {posts?.map((p) => (
           <PostCard key={p.id} post={p} onDeleted={(id) => setPosts(posts.filter((x) => x.id !== id))} />

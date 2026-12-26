@@ -13,6 +13,7 @@ import PictureSettings from "@/components/PictureSettings";
 import CompetitiveSettings from "@/components/CompetitiveSettings";
 import BlockedPlayers from "@/components/BlockedPlayers";
 import Fold from "@/components/Fold";
+import InstallApp from "@/components/InstallApp";
 import RolePicker from "@/components/RolePicker";
 import SkinPicker from "@/components/SkinPicker";
 
@@ -158,6 +159,8 @@ function Settings() {
         </div>
         <SkinPicker />
       </Fold>
+
+      <InstallApp />
 
       <Suspense>
         <LinkedAccounts />

@@ -97,6 +97,8 @@ export type GamePage = Game & {
   age_rating: string | null;
   playtime_hours: number | null;
   counts: { reviews: number; players: number; lists: number };
+  /** The description, crew or cast is still being fetched: ask again with ?check=true. */
+  filling: boolean;
   cast: Person[];
   crew: Person[];
 };
@@ -108,6 +110,12 @@ export type GamePlayers = {
   items: { username: string; display_name: string; avatar_url: string | null; rating: number | null; logged: boolean; minutes: number | null; i_follow: boolean }[];
   total: number;
   shown: number;
+};
+
+export type SuggestedPlayer = { username: string; display_name: string; avatar_url: string | null; mains: string[]; communities: number };
+export type Suggestions = {
+  communities: { slug: string; title: string; cover_url: string | null; member_count: number }[];
+  players: SuggestedPlayer[];
 };
 
 export type Head2HeadRound = {
@@ -225,6 +233,13 @@ export function platformName(p: string) {
 }
 
 /** "3 h ago", "just now", "Dec 2" */
+/** Adds messages to a list: no doubles, oldest first. What you just sent, the history and live
+ *  messages come from separate requests, so they can arrive in any order. */
+export function mergeMessages<T extends { id: string; created_at: string }>(have: T[], more: T[]): T[] {
+  const byId = new Map([...have, ...more].map((m) => [m.id, m]));
+  return [...byId.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+}
+
 export function timeAgo(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return "just now";

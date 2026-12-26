@@ -67,6 +67,7 @@ impl App {
             config: std::sync::Arc::new(config),
             chat: Default::default(),
             limiter: Default::default(),
+            filling: Default::default(),
         };
         App { router: routes::router(state.clone()), state, db }
     }
@@ -704,7 +705,17 @@ async fn the_game_library_comes_from_rawg(db: PgPool) {
     config.upload_dir = app.state.config.upload_dir.clone();
     app.state.config = std::sync::Arc::new(config);
     app.router = routes::router(app.state.clone());
-    let g = app.get(&sam, "/games/elden-ring").await;
+    let first = app.get(&sam, "/games/elden-ring").await;
+    assert_eq!((&first["filling"], &first["title"]), (&json!(true), &json!("Elden Ring")), "the first visitor sees the page right away");
+    let mut g = first;
+    for _ in 0..200 {
+        if g["filling"] == false {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        g = app.get(&sam, "/games/elden-ring?check=true").await;
+    }
+    assert_eq!(g["filling"], false);
     assert_eq!(g["summary"], "Rise, Tarnished.");
     assert_eq!((g["critic_rating"].as_f64(), g["user_rating"].as_f64().map(f64::round)), (Some(95.0), Some(88.0)));
     assert_eq!((g["rawg_slug"].as_str(), g["from_igdb"].as_bool(), g["is_member"].as_bool()), (Some("elden-ring"), Some(false), Some(true)));
@@ -714,8 +725,12 @@ async fn the_game_library_comes_from_rawg(db: PgPool) {
     assert_eq!(g["crew"], json!([{"name": "Hidetaka Miyazaki", "role": "Director, writer"}, {"name": "Yui Tanimura", "role": ""}, {"name": "Tsukasa Saitoh", "role": "Composer"}]));
     let action: Vec<Value> = app.get(&sam, "/games/search?genre=Action").await.as_array().unwrap().clone();
     assert!(action.iter().any(|g| g["slug"] == "elden-ring") && action.iter().all(|g| g["slug"] != "hades"));
-    app.get(&sam, "/games/elden-ring").await;
+    assert_eq!(app.get(&sam, "/games/elden-ring").await["filling"], false);
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "a description is fetched once");
+    // Asking whether it's done never starts another fetch, so a slow RAWG can't eat the monthly allowance.
+    app.sql("UPDATE games SET rawg_details_at = NULL WHERE slug = 'elden-ring'").await;
+    assert_eq!(app.get(&sam, "/games/elden-ring?check=true").await["filling"], false);
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
 
     // The monthly allowance is a hard stop.
     app.sql("UPDATE sync_state SET value = '18000' WHERE key LIKE 'rawg_requests_%'").await;
@@ -815,4 +830,42 @@ async fn head_2_head_respects_privacy(db: PgPool) {
     app.ok(&kai, "POST", "/users/sam/block", Value::Null).await;
     assert_eq!(app.no(&sam, "GET", &path("kai"), Value::Null).await, "NOT_FOUND");
     assert_eq!(app.no(&kai, "GET", &path("sam"), Value::Null).await, "HEAD2HEAD_PRIVATE");
+}
+
+// ---------- Suggestions ----------
+
+#[sqlx::test]
+async fn suggestions_keep_minors_and_private_players_out(db: PgPool) {
+    let app = App::new(db).await;
+    let sam = app.player("sam").await;
+    let kid = app.player_born("kid", "2012-01-01").await;
+    let game = app.id("SELECT id FROM games WHERE slug = 'elden-ring'").await;
+    let mut others = vec![];
+    for name in ["main", "member", "far", "quiet", "friendly", "blocker", "blocked", "followed", "banned", "newbie"] {
+        others.push(app.player(name).await);
+    }
+    let by = |n: &str| others.iter().find(|p| p.name == n).unwrap();
+    app.sql("UPDATE users SET onboarding_completed_at = now() WHERE username <> 'newbie'").await;
+    for p in [&sam, &kid, by("main"), by("quiet"), by("friendly"), by("blocker"), by("blocked"), by("followed"), by("banned"), by("newbie")] {
+        app.ok(p, "PUT", "/me/top4", json!([{"position": 1, "game_id": game}])).await;
+    }
+    app.join(by("member")).await;
+    app.ok(by("quiet"), "PATCH", "/me", json!({"activity_visibility": "nobody"})).await;
+    app.ok(by("friendly"), "PATCH", "/me", json!({"activity_visibility": "friends"})).await;
+    app.ok(by("blocker"), "POST", "/users/sam/block", Value::Null).await;
+    app.ok(&sam, "POST", "/users/blocked/block", Value::Null).await;
+    app.ok(&sam, "POST", "/users/followed/follow", Value::Null).await;
+    app.sql("UPDATE users SET banned_at = now() WHERE username = 'banned'").await;
+
+    let v = app.get(&sam, "/me/suggestions").await;
+    let names: Vec<&str> = v["players"].as_array().unwrap().iter().map(|p| p["username"].as_str().unwrap()).collect();
+    assert_eq!(names, ["main", "member", "far"], "same mains first, then same communities, then everyone else");
+    assert_eq!((&v["players"][0]["mains"], &v["players"][1]["communities"]), (&json!(["Elden Ring"]), &json!(1)));
+    let games = v["communities"].as_array().unwrap();
+    assert!(games.len() == 4 && games.iter().all(|c| c["slug"] != "elden-ring"), "only communities you haven't joined");
+
+    let k = app.get(&kid, "/me/suggestions").await;
+    assert_eq!(k["players"], json!([]), "minors aren't pointed at adults they don't know");
+    assert_eq!(k["communities"].as_array().unwrap().len(), 4);
+    assert_eq!(app.call(None, "GET", "/me/suggestions", Value::Null).await.0, StatusCode::UNAUTHORIZED);
 }

@@ -19,6 +19,7 @@ mod moderation;
 pub mod notifications;
 pub mod posts;
 mod profiles;
+mod suggestions;
 mod top4;
 pub mod uploads;
 pub use uploads::cleanup_loop as uploads_cleanup;
@@ -75,6 +76,7 @@ pub fn router(state: AppState) -> Router {
         .route("/users/{username}/follow", post(profiles::follow).delete(profiles::unfollow))
         .route("/users/{username}/block", post(blocks::block).delete(blocks::unblock))
         .route("/me/blocks", get(blocks::mine))
+        .route("/me/suggestions", get(suggestions::mine))
         .route("/me/roles", get(roles::mine).put(roles::set))
         .route("/users/{username}/followers", get(profiles::followers))
         .route("/users/{username}/following", get(profiles::following))

@@ -10,7 +10,7 @@ pub struct Config {
     pub web_origin: String,
     /// `true` in production so the session cookie is only sent over HTTPS.
     pub cookie_secure: bool,
-    /// `lax` (default) when the website and API share a domain (mains.gg + api.mains.gg).
+    /// `lax` (default) when the website and API share a domain (mainsgg.com + api.mainsgg.com).
     /// `none` only if they're on different domains (e.g. a free vercel.app address); needs HTTPS.
     pub cookie_same_site_none: bool,
     /// The API's own public address, e.g. `http://localhost:8080` (Steam sends players back here).
@@ -48,7 +48,7 @@ pub struct R2Config {
     pub access_key_id: String,
     pub secret_access_key: String,
     pub bucket: String,
-    /// The bucket's public address, e.g. https://media.mains.gg or https://pub-xxxx.r2.dev
+    /// The bucket's public address, e.g. https://media.mainsgg.com or https://pub-xxxx.r2.dev
     pub public_url: String,
 }
 

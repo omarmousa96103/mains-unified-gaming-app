@@ -1,6 +1,6 @@
 # Caddy gives the API free HTTPS (Let's Encrypt) automatically.
-# Replace api.mains.gg with your API address, then: sudo systemctl reload caddy
-api.mains.gg {
+# Replace api.mainsgg.com with your API address, then: sudo systemctl reload caddy
+api.mainsgg.com {
     encode gzip
     reverse_proxy 127.0.0.1:8080
 }

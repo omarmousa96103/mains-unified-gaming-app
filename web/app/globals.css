@@ -53,6 +53,7 @@
 /* ---- Base ---- */
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); } /* the notch, when a phone is on its side */
 body { font-family: Barlow, "Helvetica Neue", Arial, sans-serif; font-size: 16px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -75,6 +76,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .small { font-size: 14px; }
 .narrow { max-width: 640px; margin-inline: auto; }
 .sr { position: absolute; left: -9999px; }
+.waiting { min-height: calc(3 * 1.4em + 28px); margin: 14px 0 0; } /* as tall as the description, so nothing jumps when it arrives */
 .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* "card" is a flat block that ends in a hairline. */
@@ -145,6 +147,8 @@ textarea.input { padding: 10px 12px; min-height: 84px; resize: vertical; }
 .posters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .posters.dense { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; }
 @media (min-width: 761px) { .posters { gap: 14px; } .posters.dense { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.posters.suggested { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.posters.suggested .btn { width: 100%; margin-top: 7px; padding-inline: 4px; }
 .posters figure, .reel figure { margin: 0; min-width: 0; }
 .posters figcaption, .reel figcaption { margin-top: 5px; font-size: 13px; line-height: 1.25; color: var(--muted); }
 .posters figcaption b, .reel figcaption b { display: block; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

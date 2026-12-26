@@ -10,7 +10,7 @@ import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "re
 import AppShell from "@/components/AppShell";
 import CantMessage from "@/components/CantMessage";
 import { Avatar } from "@/components/PostCard";
-import { api, ApiError, isVideo, timeAgo, type Author, type Conversation, type DirectMessage } from "@/lib/api";
+import { api, ApiError, isVideo, mergeMessages, timeAgo, type Author, type Conversation, type DirectMessage } from "@/lib/api";
 import { useUnread } from "@/lib/unread";
 
 function Messages() {
@@ -26,6 +26,8 @@ function Messages() {
   const [locked, setLocked] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const bottom = useRef<HTMLDivElement>(null);
+  const showing = useRef<string | null>(null); // the conversation on screen, for answers that come back late
+  showing.current = open?.id ?? null;
 
   const loadList = useCallback(() => api<Conversation[]>("/conversations").then(setList).catch(() => {}), []);
   useEffect(() => {
@@ -77,10 +79,7 @@ function Messages() {
           loadList();
         }
         if (!alive) return;
-        setMsgs((m) => {
-          const seen = new Set(m.map((x) => x.id));
-          return [...m, ...got.filter((x) => !seen.has(x.id))];
-        });
+        setMsgs((m) => mergeMessages(m, got));
       }
     };
     pull(true);
@@ -103,7 +102,7 @@ function Messages() {
     setError(null);
     try {
       const m = await api<DirectMessage>(`/conversations/${open.id}/messages`, { method: "POST", body: { body } });
-      setMsgs((x) => [...x, m]);
+      if (showing.current === open.id) setMsgs((x) => mergeMessages(x, [m]));
       loadList();
     } catch (err) {
       setDraft(body);

@@ -14,7 +14,7 @@ import {
   platformName,
   timeAgo,
   wsUrl,
-  uploadPicture, isVideo, type Author,
+  uploadPicture, isVideo, mergeMessages, type Author,
   type Uploaded,
   type GameLog,
   type ReviewsPage,
@@ -81,6 +81,26 @@ function GameCommunity() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The first time anyone opens a game, its description, crew and cast are still on their way.
+  // Show the page without them and add them when they arrive (or give up after a while).
+  const filling = game?.filling ?? false;
+  useEffect(() => {
+    if (!filling) return;
+    let alive = true;
+    let tries = 0;
+    const t = setInterval(async () => {
+      tries += 1;
+      const g = await api<GamePage>(`/games/${slug}?check=true`).catch(() => null);
+      if (!alive) return;
+      if (g && !g.filling) setGame(g);
+      else if (tries >= 15) setGame((old) => old && { ...old, filling: false });
+    }, 1000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [slug, filling]);
 
   async function toggleJoin() {
     if (!community) return;
@@ -174,6 +194,7 @@ function GameCommunity() {
         </p>
       )}
 
+      {!description && game.filling && <p className="muted waiting">Getting the description…</p>}
       {description && (
         <div className="stack" style={{ gap: 6, paddingTop: 14, alignItems: "flex-start" }}>
           <p className={showMore ? undefined : "clamp"} style={{ color: "var(--text-2)" }}>
@@ -196,7 +217,7 @@ function GameCommunity() {
         ))}
       </nav>
 
-      <GameInfo game={game} />
+      <GameInfo key={game.slug} game={game} />
 
       <section className="section" style={{ paddingBottom: 0 }}>
         <div className="row between nowrap" style={{ alignItems: "flex-start" }}>
@@ -434,12 +455,23 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
     const blocked = blockedNow.current;
     api<Author[]>("/me/blocks").then((l) => l.forEach((p) => blocked.add(p.username))).catch(() => {});
 
-    api<ChatMessage[]>(`/communities/${slug}/chat`).then(setMessages);
+    setMessages([]);
+    // Added to what's there, not put in its place: live messages may have arrived first.
+    const history = () =>
+      api<ChatMessage[]>(`/communities/${slug}/chat`)
+        .then((old) => !closed && setMessages((m) => mergeMessages(old, m)))
+        .catch(() => {});
+    history();
+    let connected = false;
 
     // Live updates. Reconnects by itself if the connection drops.
     function connect() {
       socket = new WebSocket(wsUrl(`/communities/${slug}/chat/ws`));
-      socket.onopen = () => setStatus("live");
+      socket.onopen = () => {
+        setStatus("live");
+        if (connected) history(); // back after a dropped connection: get what we missed
+        connected = true;
+      };
       socket.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ChatMessage;
         if (blocked.has(msg.sender.username)) return;
@@ -448,7 +480,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
           return;
         }
         fresh.current.add(msg.id);
-        setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg].slice(-200)));
+        setMessages((m) => mergeMessages(m, [msg]).slice(-200));
       };
       socket.onclose = () => {
         setStatus("offline");
@@ -483,7 +515,7 @@ function Chat({ slug, isMember, canModerate }: { slug: string; isMember: boolean
     try {
       const msg = await api<ChatMessage>(`/communities/${slug}/chat`, { method: "POST", body: { body: draft } });
       fresh.current.add(msg.id);
-      setMessages((m) => (m.some((x) => x.id === msg.id) ? m : [...m, msg]));
+      setMessages((m) => mergeMessages(m, [msg]));
       setDraft("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't send");

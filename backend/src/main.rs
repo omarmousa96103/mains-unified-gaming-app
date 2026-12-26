@@ -44,6 +44,8 @@ pub struct AppState {
     pub storage: std::sync::Arc<storage::Storage>,
     pub mailer: std::sync::Arc<mailer::Mailer>,
     pub limiter: std::sync::Arc<limits::AuthLimiter>,
+    /// Games whose description, crew and cast are being fetched right now (see routes/games.rs).
+    pub filling: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<uuid::Uuid>>>,
 }
 
 #[cfg(test)]
@@ -173,7 +175,7 @@ async fn main() -> anyhow::Result<()> {
     let addr: SocketAddr = config.bind_addr.parse()?;
     let storage = std::sync::Arc::new(storage::Storage::from_config(&config));
     let mailer = std::sync::Arc::new(mailer::Mailer::new(config.resend_api_key.clone(), config.email_from.clone()));
-    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default(), storage, mailer, limiter: Default::default() };
+    let state = AppState { db, config: std::sync::Arc::new(config), chat: Default::default(), storage, mailer, limiter: Default::default(), filling: Default::default() };
     tokio::spawn(routes::cleanup_loop(state.clone()));
     tokio::spawn(presence::run(state.db.clone(), state.config.clone()));
     tokio::spawn(routes::uploads_cleanup(state.clone()));
